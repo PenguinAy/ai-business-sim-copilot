@@ -1,0 +1,20 @@
+# Secrets & local configs
+.env
+.env.*
+!.env.example
+llm_config.local.json
+
+# Runtime browser profile & logs
+edge_profile/
+logs/
+auto_downloads/
+
+# Python caches & IDE
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+.vscode/
+.idea/

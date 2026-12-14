@@ -1,0 +1,5463 @@
+{
+  "meta": {
+    "game_client_version": "1.0.6.261125.02",
+    "platform_url": "https://ent.bjtu.edu.cn/m/v1.7.38/",
+    "generated_at": "2026-12-05 00:56:14",
+    "condition_codes": {
+      "company_expand_condition": {
+        "1": {
+          "field": "recent_3y_completed_orders",
+          "label": "最近三年完成订单数"
+        },
+        "2": {
+          "field": "glory",
+          "label": "公司荣誉(声誉)"
+        },
+        "3": {
+          "field": "r_money",
+          "label": "持有现金"
+        },
+        "4": {
+          "field": "completed_tenders",
+          "label": "完成的招投标数"
+        },
+        "5": {
+          "field": "completed_tech_count",
+          "label": "成功研发的科技数(不含证书)"
+        }
+      },
+      "company_expand_effect": {
+        "1": {
+          "field": "warehouse_capacity",
+          "label": "仓库容量上限"
+        },
+        "2": {
+          "field": "max_staff",
+          "label": "职工人数上限"
+        },
+        "3": {
+          "field": "fixed_cost",
+          "label": "每月固定支出"
+        },
+        "4": {
+          "field": "max_workshops",
+          "label": "车间/生产线数量上限"
+        }
+      },
+      "area_and_store_condition": {
+        "1": {
+          "field": "certificate_skill_id",
+          "label": "需拥有资质证书ID"
+        }
+      },
+      "workshop_state": {
+        "-1": "未开放(需公司升级解锁车间)",
+        "0": "空置中(未搭建设备)",
+        "1": "搭建中(耗时1个月，次月可用)",
+        "2": "已建成未启动/空闲中(点开始生产后绑定工人变为3)",
+        "3": "已启动生产中(每月扣除维护费; UI显示运行费为2x基础维护费)"
+      },
+      "order_state": {
+        "0": "待接取",
+        "1": "已接取执行中(待交货)",
+        "2": "已交货待收尾款",
+        "3": "已完成(含尾款结清)",
+        "4": "已违约/放弃"
+      },
+      "market_state": {
+        "0": "未开发",
+        "1": "开发中(进度1)",
+        "2": "开发中(进度2+)",
+        "3": "已开放可接单"
+      }
+    },
+    "source_vs_old_guide_diffs": [
+      {
+        "topic": "物流运费计算公式",
+        "old_guide": "运费 = 运输单价 × 箱数(ceil(数量/1000)) + 货值 × 保险费率",
+        "live_v1738_code": "BusinessUtil.getCustMoney 中已注释箱数乘法，实测为 floor(基础运费 + 货值 × 保险费率/100)，不按千件分箱乘系数。"
+      },
+      {
+        "topic": "大客户市场解锁顺序",
+        "old_guide": "文档仅标注各市场单独的资质/人数门槛",
+        "live_v1738_code": "UtilMarketDevelop.dealDevelop 对 market.xml 第3个市场(20003 机器人代销市场)起额外强制前序市场(index-1)必须处于 marketState==3 已开发状态。"
+      },
+      {
+        "topic": "电商平台名称与门槛",
+        "old_guide": "旧攻略称 天猫网 / 京东网 / SF 商城",
+        "live_v1738_code": "ec.xml 实测名称为 淘淘网(无证,押1万) / 优品购(需ISO9001[103],押3万) / SY商城(需ISO9001[103]+环境[106],押10万)。"
+      },
+      {
+        "topic": "中枢/机器人商品ID对应",
+        "old_guide": "部分外部笔记易混淆 204/205 与 302/303",
+        "live_v1738_code": "goods.xml 与实时库存实测：203=清扫中枢、204=娱乐中枢、205=服务中枢；301=清扫机器人、302=娱乐机器人、303=服务机器人。"
+      },
+      {
+        "topic": "公司Lv.5升级条件",
+        "old_guide": "旧指导书表16写 Lv.5 需研发科技9个+荣誉750+资金250万",
+        "live_v1738_code": "companyExpand.xml 实测 Lv.5 条件为 3_2500000|2_750（现金>=250万 且 荣誉>=750），且固定支出字段依次为 3000/6000/10000/30000/60000。"
+      },
+      {
+        "topic": "招投标参与门槛与评分",
+        "old_guide": "指导书仅笼统说低价短工期更易中标",
+        "live_v1738_code": "bidcondition.xml 明确划分 0-50万/51-80万/81-150万 三档现金与公司等级门槛；ComOrderDTO.getTenderTakeRate 明确给出100分制计分公式(工期30+报价30+信用15+准时交货率15+波动)。"
+      }
+    ]
+  },
+  "goods": {
+    "101": {
+      "id": "101",
+      "name": "塑胶材料",
+      "type_code": 1,
+      "category": "原材料",
+      "description": "原材料",
+      "ref_buy_price": 25.0,
+      "ref_sell_price": 25.0,
+      "ref_production_cost": null,
+      "required_skill_ids": []
+    },
+    "102": {
+      "id": "102",
+      "name": "合金框架",
+      "type_code": 1,
+      "category": "原材料",
+      "description": "原材料",
+      "ref_buy_price": 40.0,
+      "ref_sell_price": 40.0,
+      "ref_production_cost": null,
+      "required_skill_ids": []
+    },
+    "103": {
+      "id": "103",
+      "name": "便携主板",
+      "type_code": 1,
+      "category": "原材料",
+      "description": "原材料",
+      "ref_buy_price": 80.0,
+      "ref_sell_price": 80.0,
+      "ref_production_cost": null,
+      "required_skill_ids": []
+    },
+    "104": {
+      "id": "104",
+      "name": "动力器",
+      "type_code": 1,
+      "category": "原材料",
+      "description": "原材料",
+      "ref_buy_price": 114.0,
+      "ref_sell_price": 114.0,
+      "ref_production_cost": null,
+      "required_skill_ids": []
+    },
+    "105": {
+      "id": "105",
+      "name": "影音系统",
+      "type_code": 1,
+      "category": "原材料",
+      "description": "原材料",
+      "ref_buy_price": 100.0,
+      "ref_sell_price": 100.0,
+      "ref_production_cost": null,
+      "required_skill_ids": []
+    },
+    "106": {
+      "id": "106",
+      "name": "智能主板",
+      "type_code": 1,
+      "category": "原材料",
+      "description": "原材料",
+      "ref_buy_price": 248.0,
+      "ref_sell_price": 248.0,
+      "ref_production_cost": null,
+      "required_skill_ids": []
+    },
+    "107": {
+      "id": "107",
+      "name": "传感器",
+      "type_code": 1,
+      "category": "原材料",
+      "description": "原材料",
+      "ref_buy_price": 154.0,
+      "ref_sell_price": 154.0,
+      "ref_production_cost": null,
+      "required_skill_ids": []
+    },
+    "108": {
+      "id": "108",
+      "name": "电池",
+      "type_code": 1,
+      "category": "原材料",
+      "description": "原材料",
+      "ref_buy_price": 74.0,
+      "ref_sell_price": 74.0,
+      "ref_production_cost": null,
+      "required_skill_ids": []
+    },
+    "109": {
+      "id": "109",
+      "name": "高能电池",
+      "type_code": 1,
+      "category": "原材料",
+      "description": "原材料",
+      "ref_buy_price": 210.0,
+      "ref_sell_price": 210.0,
+      "ref_production_cost": null,
+      "required_skill_ids": []
+    },
+    "110": {
+      "id": "110",
+      "name": "操作面板",
+      "type_code": 1,
+      "category": "原材料",
+      "description": "原材料",
+      "ref_buy_price": 180.0,
+      "ref_sell_price": 180.0,
+      "ref_production_cost": null,
+      "required_skill_ids": []
+    },
+    "201": {
+      "id": "201",
+      "name": "圆形外壳",
+      "type_code": 2,
+      "category": "半成品",
+      "description": "半成品、入门产品",
+      "ref_buy_price": 37.0,
+      "ref_sell_price": 41.0,
+      "ref_production_cost": 26.0,
+      "required_skill_ids": []
+    },
+    "202": {
+      "id": "202",
+      "name": "人型外壳",
+      "type_code": 2,
+      "category": "半成品",
+      "description": "半成品、入门产品",
+      "ref_buy_price": 84.0,
+      "ref_sell_price": 94.0,
+      "ref_production_cost": 70.0,
+      "required_skill_ids": []
+    },
+    "203": {
+      "id": "203",
+      "name": "清扫中枢",
+      "type_code": 2,
+      "category": "半成品",
+      "description": "半成品、中级产品",
+      "ref_buy_price": 225.0,
+      "ref_sell_price": 275.0,
+      "ref_production_cost": null,
+      "required_skill_ids": [
+        "201",
+        "202"
+      ]
+    },
+    "204": {
+      "id": "204",
+      "name": "娱乐中枢",
+      "type_code": 2,
+      "category": "半成品",
+      "description": "半成品、中级产品",
+      "ref_buy_price": 337.0,
+      "ref_sell_price": 412.0,
+      "ref_production_cost": null,
+      "required_skill_ids": [
+        "201",
+        "203"
+      ]
+    },
+    "205": {
+      "id": "205",
+      "name": "服务中枢",
+      "type_code": 2,
+      "category": "半成品",
+      "description": "半成品、中级产品",
+      "ref_buy_price": 565.0,
+      "ref_sell_price": 695.0,
+      "ref_production_cost": null,
+      "required_skill_ids": [
+        "201",
+        "204",
+        "205"
+      ]
+    },
+    "301": {
+      "id": "301",
+      "name": "清扫机器人",
+      "type_code": 3,
+      "category": "成品",
+      "description": "成品、高端产品",
+      "ref_buy_price": 489.0,
+      "ref_sell_price": 633.0,
+      "ref_production_cost": null,
+      "required_skill_ids": [
+        "206",
+        "207"
+      ]
+    },
+    "302": {
+      "id": "302",
+      "name": "娱乐机器人",
+      "type_code": 3,
+      "category": "成品",
+      "description": "成品、高端产品",
+      "ref_buy_price": 706.0,
+      "ref_sell_price": 937.0,
+      "ref_production_cost": null,
+      "required_skill_ids": [
+        "206",
+        "207",
+        "208"
+      ]
+    },
+    "303": {
+      "id": "303",
+      "name": "服务机器人",
+      "type_code": 3,
+      "category": "成品",
+      "description": "成品、高端产品",
+      "ref_buy_price": 1340.0,
+      "ref_sell_price": 1843.0,
+      "ref_production_cost": null,
+      "required_skill_ids": [
+        "206",
+        "207",
+        "208",
+        "209"
+      ]
+    }
+  },
+  "company_expand": [
+    {
+      "level": 1,
+      "expand_cost": 0.0,
+      "effects": {
+        "warehouse_capacity": 6000,
+        "max_staff": 4,
+        "fixed_cost": 3000,
+        "max_workshops": 1
+      },
+      "conditions": []
+    },
+    {
+      "level": 2,
+      "expand_cost": 20000.0,
+      "effects": {
+        "warehouse_capacity": 9000,
+        "max_staff": 8,
+        "fixed_cost": 6000,
+        "max_workshops": 2
+      },
+      "conditions": [
+        {
+          "code": "3",
+          "field": "r_money",
+          "label": "持有现金",
+          "min_value": 200000
+        }
+      ]
+    },
+    {
+      "level": 3,
+      "expand_cost": 30000.0,
+      "effects": {
+        "warehouse_capacity": 12000,
+        "max_staff": 12,
+        "fixed_cost": 10000,
+        "max_workshops": 3
+      },
+      "conditions": [
+        {
+          "code": "1",
+          "field": "recent_3y_completed_orders",
+          "label": "最近三年完成订单数",
+          "min_value": 10
+        },
+        {
+          "code": "3",
+          "field": "r_money",
+          "label": "持有现金",
+          "min_value": 200000
+        }
+      ]
+    },
+    {
+      "level": 4,
+      "expand_cost": 50000.0,
+      "effects": {
+        "warehouse_capacity": 17000,
+        "max_staff": 18,
+        "fixed_cost": 30000,
+        "max_workshops": 4
+      },
+      "conditions": [
+        {
+          "code": "1",
+          "field": "recent_3y_completed_orders",
+          "label": "最近三年完成订单数",
+          "min_value": 45
+        },
+        {
+          "code": "3",
+          "field": "r_money",
+          "label": "持有现金",
+          "min_value": 500000
+        },
+        {
+          "code": "2",
+          "field": "glory",
+          "label": "公司荣誉(声誉)",
+          "min_value": 230
+        }
+      ]
+    },
+    {
+      "level": 5,
+      "expand_cost": 80000.0,
+      "effects": {
+        "warehouse_capacity": 20000,
+        "max_staff": 25,
+        "fixed_cost": 60000,
+        "max_workshops": 5
+      },
+      "conditions": [
+        {
+          "code": "3",
+          "field": "r_money",
+          "label": "持有现金",
+          "min_value": 2500000
+        },
+        {
+          "code": "2",
+          "field": "glory",
+          "label": "公司荣誉(声誉)",
+          "min_value": 750
+        }
+      ]
+    }
+  ],
+  "equipment": {
+    "101": {
+      "id": "101",
+      "name": "小型外壳加工线",
+      "buy_price": 48000.0,
+      "sell_refund": 24000.0,
+      "build_months": 1,
+      "base_monthly_maintenance": 1000.0,
+      "active_monthly_maintenance": 2000.0,
+      "required_people": 1,
+      "required_people_role_id": "5",
+      "required_people_role": "生产人员",
+      "build_licence_ids": [],
+      "can_produce": [
+        {
+          "goods_id": "201",
+          "goods_name": "圆形外壳",
+          "monthly_capacity": 1400,
+          "required_skill_ids": []
+        },
+        {
+          "goods_id": "202",
+          "goods_name": "人型外壳",
+          "monthly_capacity": 850,
+          "required_skill_ids": []
+        }
+      ],
+      "description": "专用的外壳加工线，产量较低"
+    },
+    "102": {
+      "id": "102",
+      "name": "大型外壳加工线",
+      "buy_price": 120000.0,
+      "sell_refund": 60000.0,
+      "build_months": 1,
+      "base_monthly_maintenance": 2000.0,
+      "active_monthly_maintenance": 4000.0,
+      "required_people": 2,
+      "required_people_role_id": "5",
+      "required_people_role": "生产人员",
+      "build_licence_ids": [],
+      "can_produce": [
+        {
+          "goods_id": "201",
+          "goods_name": "圆形外壳",
+          "monthly_capacity": 2800,
+          "required_skill_ids": []
+        },
+        {
+          "goods_id": "202",
+          "goods_name": "人型外壳",
+          "monthly_capacity": 1700,
+          "required_skill_ids": []
+        }
+      ],
+      "description": "专用的外壳加工线，结构较大，产量更高"
+    },
+    "103": {
+      "id": "103",
+      "name": "小型中枢生产线",
+      "buy_price": 80000.0,
+      "sell_refund": 40000.0,
+      "build_months": 1,
+      "base_monthly_maintenance": 3000.0,
+      "active_monthly_maintenance": 6000.0,
+      "required_people": 2,
+      "required_people_role_id": "5",
+      "required_people_role": "生产人员",
+      "build_licence_ids": [],
+      "can_produce": [
+        {
+          "goods_id": "203",
+          "goods_name": "清扫中枢",
+          "monthly_capacity": 600,
+          "required_skill_ids": [
+            "201",
+            "202"
+          ]
+        },
+        {
+          "goods_id": "204",
+          "goods_name": "娱乐中枢",
+          "monthly_capacity": 400,
+          "required_skill_ids": [
+            "201",
+            "203"
+          ]
+        },
+        {
+          "goods_id": "205",
+          "goods_name": "服务中枢",
+          "monthly_capacity": 350,
+          "required_skill_ids": [
+            "201",
+            "204",
+            "205"
+          ]
+        }
+      ],
+      "description": "专业的中枢生产线，产能低"
+    },
+    "104": {
+      "id": "104",
+      "name": "大型中枢生产线",
+      "buy_price": 200000.0,
+      "sell_refund": 100000.0,
+      "build_months": 1,
+      "base_monthly_maintenance": 5000.0,
+      "active_monthly_maintenance": 10000.0,
+      "required_people": 3,
+      "required_people_role_id": "5",
+      "required_people_role": "生产人员",
+      "build_licence_ids": [],
+      "can_produce": [
+        {
+          "goods_id": "203",
+          "goods_name": "清扫中枢",
+          "monthly_capacity": 1100,
+          "required_skill_ids": [
+            "201",
+            "202"
+          ]
+        },
+        {
+          "goods_id": "204",
+          "goods_name": "娱乐中枢",
+          "monthly_capacity": 800,
+          "required_skill_ids": [
+            "201",
+            "203"
+          ]
+        },
+        {
+          "goods_id": "205",
+          "goods_name": "服务中枢",
+          "monthly_capacity": 600,
+          "required_skill_ids": [
+            "201",
+            "204",
+            "205"
+          ]
+        }
+      ],
+      "description": "专业的中枢生产线，产能高"
+    },
+    "105": {
+      "id": "105",
+      "name": "小型成品组装线",
+      "buy_price": 140000.0,
+      "sell_refund": 70000.0,
+      "build_months": 1,
+      "base_monthly_maintenance": 4000.0,
+      "active_monthly_maintenance": 8000.0,
+      "required_people": 3,
+      "required_people_role_id": "5",
+      "required_people_role": "生产人员",
+      "build_licence_ids": [],
+      "can_produce": [
+        {
+          "goods_id": "301",
+          "goods_name": "清扫机器人",
+          "monthly_capacity": 350,
+          "required_skill_ids": [
+            "206",
+            "207"
+          ]
+        },
+        {
+          "goods_id": "302",
+          "goods_name": "娱乐机器人",
+          "monthly_capacity": 250,
+          "required_skill_ids": [
+            "206",
+            "207",
+            "208"
+          ]
+        },
+        {
+          "goods_id": "303",
+          "goods_name": "服务机器人",
+          "monthly_capacity": 180,
+          "required_skill_ids": [
+            "206",
+            "207",
+            "208",
+            "209"
+          ]
+        }
+      ],
+      "description": "便宜的机器人成品生产线，产量较低"
+    },
+    "106": {
+      "id": "106",
+      "name": "大型成品组装线",
+      "buy_price": 300000.0,
+      "sell_refund": 150000.0,
+      "build_months": 1,
+      "base_monthly_maintenance": 8000.0,
+      "active_monthly_maintenance": 16000.0,
+      "required_people": 4,
+      "required_people_role_id": "5",
+      "required_people_role": "生产人员",
+      "build_licence_ids": [],
+      "can_produce": [
+        {
+          "goods_id": "301",
+          "goods_name": "清扫机器人",
+          "monthly_capacity": 700,
+          "required_skill_ids": [
+            "206",
+            "207"
+          ]
+        },
+        {
+          "goods_id": "302",
+          "goods_name": "娱乐机器人",
+          "monthly_capacity": 500,
+          "required_skill_ids": [
+            "206",
+            "207",
+            "208"
+          ]
+        },
+        {
+          "goods_id": "303",
+          "goods_name": "服务机器人",
+          "monthly_capacity": 360,
+          "required_skill_ids": [
+            "206",
+            "207",
+            "208",
+            "209"
+          ]
+        }
+      ],
+      "description": "专业的机器人成品生产线，产量较高"
+    },
+    "107": {
+      "id": "107",
+      "name": "小型通用生产线",
+      "buy_price": 160000.0,
+      "sell_refund": 80000.0,
+      "build_months": 1,
+      "base_monthly_maintenance": 4500.0,
+      "active_monthly_maintenance": 9000.0,
+      "required_people": 2,
+      "required_people_role_id": "5",
+      "required_people_role": "生产人员",
+      "build_licence_ids": [],
+      "can_produce": [
+        {
+          "goods_id": "201",
+          "goods_name": "圆形外壳",
+          "monthly_capacity": 2500,
+          "required_skill_ids": []
+        },
+        {
+          "goods_id": "202",
+          "goods_name": "人型外壳",
+          "monthly_capacity": 1500,
+          "required_skill_ids": []
+        },
+        {
+          "goods_id": "203",
+          "goods_name": "清扫中枢",
+          "monthly_capacity": 700,
+          "required_skill_ids": [
+            "201",
+            "202"
+          ]
+        },
+        {
+          "goods_id": "204",
+          "goods_name": "娱乐中枢",
+          "monthly_capacity": 500,
+          "required_skill_ids": [
+            "201",
+            "203"
+          ]
+        },
+        {
+          "goods_id": "205",
+          "goods_name": "服务中枢",
+          "monthly_capacity": 400,
+          "required_skill_ids": [
+            "201",
+            "204",
+            "205"
+          ]
+        }
+      ],
+      "description": "中低端产品生产线，产能较低"
+    },
+    "108": {
+      "id": "108",
+      "name": "大型通用生产线",
+      "buy_price": 250000.0,
+      "sell_refund": 125000.0,
+      "build_months": 1,
+      "base_monthly_maintenance": 9000.0,
+      "active_monthly_maintenance": 18000.0,
+      "required_people": 3,
+      "required_people_role_id": "5",
+      "required_people_role": "生产人员",
+      "build_licence_ids": [],
+      "can_produce": [
+        {
+          "goods_id": "203",
+          "goods_name": "清扫中枢",
+          "monthly_capacity": 1000,
+          "required_skill_ids": [
+            "201",
+            "202"
+          ]
+        },
+        {
+          "goods_id": "204",
+          "goods_name": "娱乐中枢",
+          "monthly_capacity": 750,
+          "required_skill_ids": [
+            "201",
+            "203"
+          ]
+        },
+        {
+          "goods_id": "205",
+          "goods_name": "服务中枢",
+          "monthly_capacity": 550,
+          "required_skill_ids": [
+            "201",
+            "204",
+            "205"
+          ]
+        },
+        {
+          "goods_id": "301",
+          "goods_name": "清扫机器人",
+          "monthly_capacity": 500,
+          "required_skill_ids": [
+            "206",
+            "207"
+          ]
+        },
+        {
+          "goods_id": "302",
+          "goods_name": "娱乐机器人",
+          "monthly_capacity": 350,
+          "required_skill_ids": [
+            "206",
+            "207",
+            "208"
+          ]
+        },
+        {
+          "goods_id": "303",
+          "goods_name": "服务机器人",
+          "monthly_capacity": 200,
+          "required_skill_ids": [
+            "206",
+            "207",
+            "208",
+            "209"
+          ]
+        }
+      ],
+      "description": "中高端产品生产线，产能中等"
+    }
+  },
+  "formulas": [
+    {
+      "formula_id": "2011",
+      "equipment_id": "101",
+      "goods_id": "201",
+      "goods_name": "圆形外壳",
+      "monthly_capacity": 1400,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "101",
+          "name": "塑胶材料",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "2012",
+      "equipment_id": "102",
+      "goods_id": "201",
+      "goods_name": "圆形外壳",
+      "monthly_capacity": 2800,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "101",
+          "name": "塑胶材料",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "2031",
+      "equipment_id": "103",
+      "goods_id": "203",
+      "goods_name": "清扫中枢",
+      "monthly_capacity": 600,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "103",
+          "name": "便携主板",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "104",
+          "name": "动力器",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "2041",
+      "equipment_id": "103",
+      "goods_id": "204",
+      "goods_name": "娱乐中枢",
+      "monthly_capacity": 400,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "103",
+          "name": "便携主板",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "104",
+          "name": "动力器",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "105",
+          "name": "影音系统",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "2051",
+      "equipment_id": "103",
+      "goods_id": "205",
+      "goods_name": "服务中枢",
+      "monthly_capacity": 350,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "106",
+          "name": "智能主板",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "104",
+          "name": "动力器",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "107",
+          "name": "传感器",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "2021",
+      "equipment_id": "101",
+      "goods_id": "202",
+      "goods_name": "人型外壳",
+      "monthly_capacity": 850,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "101",
+          "name": "塑胶材料",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "102",
+          "name": "合金框架",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "2022",
+      "equipment_id": "102",
+      "goods_id": "202",
+      "goods_name": "人型外壳",
+      "monthly_capacity": 1700,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "101",
+          "name": "塑胶材料",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "102",
+          "name": "合金框架",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "2032",
+      "equipment_id": "104",
+      "goods_id": "203",
+      "goods_name": "清扫中枢",
+      "monthly_capacity": 1100,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "103",
+          "name": "便携主板",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "104",
+          "name": "动力器",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "2042",
+      "equipment_id": "104",
+      "goods_id": "204",
+      "goods_name": "娱乐中枢",
+      "monthly_capacity": 800,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "103",
+          "name": "便携主板",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "104",
+          "name": "动力器",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "105",
+          "name": "影音系统",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "2052",
+      "equipment_id": "104",
+      "goods_id": "205",
+      "goods_name": "服务中枢",
+      "monthly_capacity": 600,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "106",
+          "name": "智能主板",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "104",
+          "name": "动力器",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "107",
+          "name": "传感器",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "3011",
+      "equipment_id": "105",
+      "goods_id": "301",
+      "goods_name": "清扫机器人",
+      "monthly_capacity": 350,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "201",
+          "name": "圆形外壳",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "203",
+          "name": "清扫中枢",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "108",
+          "name": "电池",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "3021",
+      "equipment_id": "105",
+      "goods_id": "302",
+      "goods_name": "娱乐机器人",
+      "monthly_capacity": 250,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "202",
+          "name": "人型外壳",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "204",
+          "name": "娱乐中枢",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "108",
+          "name": "电池",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "3031",
+      "equipment_id": "105",
+      "goods_id": "303",
+      "goods_name": "服务机器人",
+      "monthly_capacity": 180,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "202",
+          "name": "人型外壳",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "205",
+          "name": "服务中枢",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "109",
+          "name": "高能电池",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "110",
+          "name": "操作面板",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "3012",
+      "equipment_id": "106",
+      "goods_id": "301",
+      "goods_name": "清扫机器人",
+      "monthly_capacity": 700,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "201",
+          "name": "圆形外壳",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "203",
+          "name": "清扫中枢",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "108",
+          "name": "电池",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "3022",
+      "equipment_id": "106",
+      "goods_id": "302",
+      "goods_name": "娱乐机器人",
+      "monthly_capacity": 500,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "202",
+          "name": "人型外壳",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "204",
+          "name": "娱乐中枢",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "108",
+          "name": "电池",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "3032",
+      "equipment_id": "106",
+      "goods_id": "303",
+      "goods_name": "服务机器人",
+      "monthly_capacity": 360,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "202",
+          "name": "人型外壳",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "205",
+          "name": "服务中枢",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "109",
+          "name": "高能电池",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "110",
+          "name": "操作面板",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "2013",
+      "equipment_id": "107",
+      "goods_id": "201",
+      "goods_name": "圆形外壳",
+      "monthly_capacity": 2500,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "101",
+          "name": "塑胶材料",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "2023",
+      "equipment_id": "107",
+      "goods_id": "202",
+      "goods_name": "人型外壳",
+      "monthly_capacity": 1500,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "101",
+          "name": "塑胶材料",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "102",
+          "name": "合金框架",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "2033",
+      "equipment_id": "107",
+      "goods_id": "203",
+      "goods_name": "清扫中枢",
+      "monthly_capacity": 700,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "103",
+          "name": "便携主板",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "104",
+          "name": "动力器",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "2043",
+      "equipment_id": "107",
+      "goods_id": "204",
+      "goods_name": "娱乐中枢",
+      "monthly_capacity": 500,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "103",
+          "name": "便携主板",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "104",
+          "name": "动力器",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "105",
+          "name": "影音系统",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "2053",
+      "equipment_id": "107",
+      "goods_id": "205",
+      "goods_name": "服务中枢",
+      "monthly_capacity": 400,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "106",
+          "name": "智能主板",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "104",
+          "name": "动力器",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "107",
+          "name": "传感器",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "2034",
+      "equipment_id": "108",
+      "goods_id": "203",
+      "goods_name": "清扫中枢",
+      "monthly_capacity": 1000,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "103",
+          "name": "便携主板",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "104",
+          "name": "动力器",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "2044",
+      "equipment_id": "108",
+      "goods_id": "204",
+      "goods_name": "娱乐中枢",
+      "monthly_capacity": 750,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "103",
+          "name": "便携主板",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "104",
+          "name": "动力器",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "105",
+          "name": "影音系统",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "2054",
+      "equipment_id": "108",
+      "goods_id": "205",
+      "goods_name": "服务中枢",
+      "monthly_capacity": 550,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "106",
+          "name": "智能主板",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "104",
+          "name": "动力器",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "107",
+          "name": "传感器",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "3014",
+      "equipment_id": "108",
+      "goods_id": "301",
+      "goods_name": "清扫机器人",
+      "monthly_capacity": 500,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "201",
+          "name": "圆形外壳",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "203",
+          "name": "清扫中枢",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "108",
+          "name": "电池",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "3024",
+      "equipment_id": "108",
+      "goods_id": "302",
+      "goods_name": "娱乐机器人",
+      "monthly_capacity": 350,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "202",
+          "name": "人型外壳",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "204",
+          "name": "娱乐中枢",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "108",
+          "name": "电池",
+          "qty_per_unit": 1
+        }
+      ]
+    },
+    {
+      "formula_id": "3034",
+      "equipment_id": "108",
+      "goods_id": "303",
+      "goods_name": "服务机器人",
+      "monthly_capacity": 200,
+      "period_months": 1,
+      "materials_per_unit": [
+        {
+          "item_id": "202",
+          "name": "人型外壳",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "205",
+          "name": "服务中枢",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "109",
+          "name": "高能电池",
+          "qty_per_unit": 1
+        },
+        {
+          "item_id": "110",
+          "name": "操作面板",
+          "qty_per_unit": 1
+        }
+      ]
+    }
+  ],
+  "markets": [
+    {
+      "index": 0,
+      "id": "20001",
+      "name": "小额外壳市场",
+      "description": "本市场以小额的外壳订单为主，适合初创企业",
+      "develop_cost_per_round": 2000.0,
+      "develop_rounds": 1,
+      "total_develop_cost": 2000.0,
+      "develop_people_per_round": 0,
+      "order_people_type": "1",
+      "order_min_idle_people": 1,
+      "required_certificates": [],
+      "sequential_prerequisite_market": null,
+      "market_budget": 300000.0,
+      "total_capacity": 44000000.0,
+      "products": [
+        {
+          "goods_id": "201",
+          "name": "圆形外壳",
+          "sample_count": 147,
+          "price_min": 40.0,
+          "price_max": 45.0,
+          "demand_min": 1536,
+          "demand_max": 3382
+        },
+        {
+          "goods_id": "202",
+          "name": "人型外壳",
+          "sample_count": 147,
+          "price_min": 92.0,
+          "price_max": 103.0,
+          "demand_min": 936,
+          "demand_max": 1999
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "id": "20002",
+      "name": "中枢代工市场",
+      "description": "本市场以中枢订单为主，门槛较低",
+      "develop_cost_per_round": 4000.0,
+      "develop_rounds": 2,
+      "total_develop_cost": 8000.0,
+      "develop_people_per_round": 1,
+      "order_people_type": "1",
+      "order_min_idle_people": 1,
+      "required_certificates": [],
+      "sequential_prerequisite_market": null,
+      "market_budget": 400000.0,
+      "total_capacity": 100000000.0,
+      "products": [
+        {
+          "goods_id": "203",
+          "name": "清扫中枢",
+          "sample_count": 152,
+          "price_min": 275.0,
+          "price_max": 302.0,
+          "demand_min": 801,
+          "demand_max": 1398
+        },
+        {
+          "goods_id": "204",
+          "name": "娱乐中枢",
+          "sample_count": 152,
+          "price_min": 412.0,
+          "price_max": 453.0,
+          "demand_min": 506,
+          "demand_max": 1093
+        },
+        {
+          "goods_id": "205",
+          "name": "服务中枢",
+          "sample_count": 108,
+          "price_min": 695.0,
+          "price_max": 764.0,
+          "demand_min": 407,
+          "demand_max": 798
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "id": "20003",
+      "name": "机器人代销市场",
+      "description": "本市场以机器人订单为主，门槛较低",
+      "develop_cost_per_round": 6000.0,
+      "develop_rounds": 2,
+      "total_develop_cost": 12000.0,
+      "develop_people_per_round": 2,
+      "order_people_type": "1",
+      "order_min_idle_people": 2,
+      "required_certificates": [],
+      "sequential_prerequisite_market": {
+        "id": "20002",
+        "name": "中枢代工市场"
+      },
+      "market_budget": 600000.0,
+      "total_capacity": 170000000.0,
+      "products": [
+        {
+          "goods_id": "301",
+          "name": "清扫机器人",
+          "sample_count": 125,
+          "price_min": 628.0,
+          "price_max": 683.0,
+          "demand_min": 419,
+          "demand_max": 943
+        },
+        {
+          "goods_id": "302",
+          "name": "娱乐机器人",
+          "sample_count": 123,
+          "price_min": 927.0,
+          "price_max": 1011.0,
+          "demand_min": 400,
+          "demand_max": 647
+        },
+        {
+          "goods_id": "303",
+          "name": "服务机器人",
+          "sample_count": 81,
+          "price_min": 1846.0,
+          "price_max": 1990.0,
+          "demand_min": 250,
+          "demand_max": 449
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "id": "20004",
+      "name": "大型外壳加工市场",
+      "description": "本市场提供利润较高的外壳订单，市场准入为环保认证，数量较大",
+      "develop_cost_per_round": 18000.0,
+      "develop_rounds": 3,
+      "total_develop_cost": 54000.0,
+      "develop_people_per_round": 2,
+      "order_people_type": "1",
+      "order_min_idle_people": 2,
+      "required_certificates": [
+        {
+          "id": "106",
+          "name": "环境管理体系认证"
+        }
+      ],
+      "sequential_prerequisite_market": {
+        "id": "20003",
+        "name": "机器人代销市场"
+      },
+      "market_budget": 800000.0,
+      "total_capacity": 76000000.0,
+      "products": [
+        {
+          "goods_id": "201",
+          "name": "圆形外壳",
+          "sample_count": 141,
+          "price_min": 45.0,
+          "price_max": 49.0,
+          "demand_min": 2933,
+          "demand_max": 5671
+        },
+        {
+          "goods_id": "202",
+          "name": "人型外壳",
+          "sample_count": 141,
+          "price_min": 105.0,
+          "price_max": 113.0,
+          "demand_min": 1201,
+          "demand_max": 3388
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "id": "20005",
+      "name": "高端中枢代工市场",
+      "description": "本市场提供较高利润的中枢订单，市场准入为ISO9001，数量较大",
+      "develop_cost_per_round": 18000.0,
+      "develop_rounds": 3,
+      "total_develop_cost": 54000.0,
+      "develop_people_per_round": 2,
+      "order_people_type": "1",
+      "order_min_idle_people": 2,
+      "required_certificates": [
+        {
+          "id": "103",
+          "name": "质量管理认证体系（ISO9001）"
+        }
+      ],
+      "sequential_prerequisite_market": {
+        "id": "20004",
+        "name": "大型外壳加工市场"
+      },
+      "market_budget": 800000.0,
+      "total_capacity": 160000000.0,
+      "products": [
+        {
+          "goods_id": "203",
+          "name": "清扫中枢",
+          "sample_count": 147,
+          "price_min": 299.0,
+          "price_max": 327.0,
+          "demand_min": 1022,
+          "demand_max": 1599
+        },
+        {
+          "goods_id": "204",
+          "name": "娱乐中枢",
+          "sample_count": 147,
+          "price_min": 449.0,
+          "price_max": 490.0,
+          "demand_min": 611,
+          "demand_max": 1255
+        },
+        {
+          "goods_id": "205",
+          "name": "服务中枢",
+          "sample_count": 147,
+          "price_min": 757.0,
+          "price_max": 827.0,
+          "demand_min": 502,
+          "demand_max": 929
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "id": "20006",
+      "name": "高端机器人市场",
+      "description": "本市场提供机器人订单，利润较高，市场准入为高新认证，数量较大",
+      "develop_cost_per_round": 18000.0,
+      "develop_rounds": 5,
+      "total_develop_cost": 90000.0,
+      "develop_people_per_round": 2,
+      "order_people_type": "1",
+      "order_min_idle_people": 2,
+      "required_certificates": [
+        {
+          "id": "109",
+          "name": "高新技术企业"
+        }
+      ],
+      "sequential_prerequisite_market": {
+        "id": "20005",
+        "name": "高端中枢代工市场"
+      },
+      "market_budget": 800000.0,
+      "total_capacity": 250000000.0,
+      "products": [
+        {
+          "goods_id": "301",
+          "name": "清扫机器人",
+          "sample_count": 147,
+          "price_min": 709.0,
+          "price_max": 772.0,
+          "demand_min": 564,
+          "demand_max": 946
+        },
+        {
+          "goods_id": "302",
+          "name": "娱乐机器人",
+          "sample_count": 147,
+          "price_min": 1050.0,
+          "price_max": 1143.0,
+          "demand_min": 401,
+          "demand_max": 648
+        },
+        {
+          "goods_id": "303",
+          "name": "服务机器人",
+          "sample_count": 104,
+          "price_min": 2065.0,
+          "price_max": 2248.0,
+          "demand_min": 206,
+          "demand_max": 447
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "id": "20007",
+      "name": "批发市场",
+      "description": "本市场包括中低端产品，数量较大",
+      "develop_cost_per_round": 10000.0,
+      "develop_rounds": 4,
+      "total_develop_cost": 40000.0,
+      "develop_people_per_round": 2,
+      "order_people_type": "1",
+      "order_min_idle_people": 3,
+      "required_certificates": [],
+      "sequential_prerequisite_market": {
+        "id": "20006",
+        "name": "高端机器人市场"
+      },
+      "market_budget": 500000.0,
+      "total_capacity": 100000000.0,
+      "products": [
+        {
+          "goods_id": "201",
+          "name": "圆形外壳",
+          "sample_count": 147,
+          "price_min": 42.0,
+          "price_max": 47.0,
+          "demand_min": 2133,
+          "demand_max": 4066
+        },
+        {
+          "goods_id": "202",
+          "name": "人型外壳",
+          "sample_count": 147,
+          "price_min": 96.0,
+          "price_max": 109.0,
+          "demand_min": 1133,
+          "demand_max": 2419
+        },
+        {
+          "goods_id": "203",
+          "name": "清扫中枢",
+          "sample_count": 108,
+          "price_min": 283.0,
+          "price_max": 308.0,
+          "demand_min": 956,
+          "demand_max": 1435
+        },
+        {
+          "goods_id": "204",
+          "name": "娱乐中枢",
+          "sample_count": 108,
+          "price_min": 424.0,
+          "price_max": 461.0,
+          "demand_min": 563,
+          "demand_max": 1202
+        },
+        {
+          "goods_id": "205",
+          "name": "服务中枢",
+          "sample_count": 69,
+          "price_min": 716.0,
+          "price_max": 778.0,
+          "demand_min": 439,
+          "demand_max": 842
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "id": "20008",
+      "name": "精密加工市场",
+      "description": "本市场包括中低端产品，利润较高，初始订单数量较少，市场准入为环保认证",
+      "develop_cost_per_round": 20000.0,
+      "develop_rounds": 3,
+      "total_develop_cost": 60000.0,
+      "develop_people_per_round": 2,
+      "order_people_type": "1",
+      "order_min_idle_people": 3,
+      "required_certificates": [
+        {
+          "id": "106",
+          "name": "环境管理体系认证"
+        }
+      ],
+      "sequential_prerequisite_market": {
+        "id": "20007",
+        "name": "批发市场"
+      },
+      "market_budget": 700000.0,
+      "total_capacity": 160000000.0,
+      "products": [
+        {
+          "goods_id": "201",
+          "name": "圆形外壳",
+          "sample_count": 108,
+          "price_min": 45.0,
+          "price_max": 50.0,
+          "demand_min": 1468,
+          "demand_max": 3395
+        },
+        {
+          "goods_id": "202",
+          "name": "人型外壳",
+          "sample_count": 108,
+          "price_min": 105.0,
+          "price_max": 115.0,
+          "demand_min": 884,
+          "demand_max": 1980
+        },
+        {
+          "goods_id": "203",
+          "name": "清扫中枢",
+          "sample_count": 147,
+          "price_min": 308.0,
+          "price_max": 335.0,
+          "demand_min": 800,
+          "demand_max": 1391
+        },
+        {
+          "goods_id": "204",
+          "name": "娱乐中枢",
+          "sample_count": 147,
+          "price_min": 462.0,
+          "price_max": 502.0,
+          "demand_min": 517,
+          "demand_max": 1099
+        },
+        {
+          "goods_id": "205",
+          "name": "服务中枢",
+          "sample_count": 157,
+          "price_min": 779.0,
+          "price_max": 847.0,
+          "demand_min": 408,
+          "demand_max": 796
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "id": "10001",
+      "name": "零售测试",
+      "description": "零售测试",
+      "develop_cost_per_round": 2000.0,
+      "develop_rounds": 1,
+      "total_develop_cost": 2000.0,
+      "develop_people_per_round": 0,
+      "order_people_type": "1",
+      "order_min_idle_people": 1,
+      "required_certificates": [],
+      "sequential_prerequisite_market": {
+        "id": "20008",
+        "name": "精密加工市场"
+      },
+      "market_budget": 300000.0,
+      "total_capacity": 44000000.0,
+      "products": []
+    }
+  ],
+  "ec_platforms": [
+    {
+      "id": "1",
+      "name": "淘淘网",
+      "deposit_margin": 10000.0,
+      "price_sensitivity": 9.0,
+      "required_certificates": [],
+      "products": [
+        {
+          "goods_id": "201",
+          "name": "圆形外壳",
+          "base_demand": 460,
+          "ref_price": 41.4,
+          "favourite": 5
+        },
+        {
+          "goods_id": "202",
+          "name": "人型外壳",
+          "base_demand": 260,
+          "ref_price": 94.9,
+          "favourite": 5
+        },
+        {
+          "goods_id": "203",
+          "name": "清扫中枢",
+          "base_demand": 180,
+          "ref_price": 277.0,
+          "favourite": 4
+        },
+        {
+          "goods_id": "204",
+          "name": "娱乐中枢",
+          "base_demand": 130,
+          "ref_price": 424.0,
+          "favourite": 3
+        },
+        {
+          "goods_id": "205",
+          "name": "服务中枢",
+          "base_demand": 100,
+          "ref_price": 707.0,
+          "favourite": 3
+        },
+        {
+          "goods_id": "301",
+          "name": "清扫机器人",
+          "base_demand": 40,
+          "ref_price": 582.0,
+          "favourite": 2
+        },
+        {
+          "goods_id": "302",
+          "name": "娱乐机器人",
+          "base_demand": 30,
+          "ref_price": 909.0,
+          "favourite": 1
+        },
+        {
+          "goods_id": "303",
+          "name": "服务机器人",
+          "base_demand": 20,
+          "ref_price": 1717.0,
+          "favourite": 1
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "name": "优品购",
+      "deposit_margin": 30000.0,
+      "price_sensitivity": 2.0,
+      "required_certificates": [
+        {
+          "id": "103",
+          "name": "质量管理认证体系（ISO9001）"
+        }
+      ],
+      "products": [
+        {
+          "goods_id": "201",
+          "name": "圆形外壳",
+          "base_demand": 400,
+          "ref_price": 41.8,
+          "favourite": 4
+        },
+        {
+          "goods_id": "202",
+          "name": "人型外壳",
+          "base_demand": 200,
+          "ref_price": 95.8,
+          "favourite": 4
+        },
+        {
+          "goods_id": "203",
+          "name": "清扫中枢",
+          "base_demand": 150,
+          "ref_price": 280.5,
+          "favourite": 4
+        },
+        {
+          "goods_id": "204",
+          "name": "娱乐中枢",
+          "base_demand": 200,
+          "ref_price": 428.0,
+          "favourite": 4
+        },
+        {
+          "goods_id": "205",
+          "name": "服务中枢",
+          "base_demand": 180,
+          "ref_price": 714.0,
+          "favourite": 3
+        },
+        {
+          "goods_id": "301",
+          "name": "清扫机器人",
+          "base_demand": 100,
+          "ref_price": 591.0,
+          "favourite": 3
+        },
+        {
+          "goods_id": "302",
+          "name": "娱乐机器人",
+          "base_demand": 80,
+          "ref_price": 918.0,
+          "favourite": 2
+        },
+        {
+          "goods_id": "303",
+          "name": "服务机器人",
+          "base_demand": 60,
+          "ref_price": 1734.0,
+          "favourite": 2
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "name": "SY商城",
+      "deposit_margin": 100000.0,
+      "price_sensitivity": 4.0,
+      "required_certificates": [
+        {
+          "id": "103",
+          "name": "质量管理认证体系（ISO9001）"
+        },
+        {
+          "id": "106",
+          "name": "环境管理体系认证"
+        }
+      ],
+      "products": [
+        {
+          "goods_id": "201",
+          "name": "圆形外壳",
+          "base_demand": 350,
+          "ref_price": 42.0,
+          "favourite": 4
+        },
+        {
+          "goods_id": "202",
+          "name": "人型外壳",
+          "base_demand": 150,
+          "ref_price": 96.0,
+          "favourite": 4
+        },
+        {
+          "goods_id": "203",
+          "name": "清扫中枢",
+          "base_demand": 120,
+          "ref_price": 283.0,
+          "favourite": 4
+        },
+        {
+          "goods_id": "204",
+          "name": "娱乐中枢",
+          "base_demand": 110,
+          "ref_price": 432.0,
+          "favourite": 5
+        },
+        {
+          "goods_id": "205",
+          "name": "服务中枢",
+          "base_demand": 90,
+          "ref_price": 721.0,
+          "favourite": 5
+        },
+        {
+          "goods_id": "301",
+          "name": "清扫机器人",
+          "base_demand": 65,
+          "ref_price": 597.0,
+          "favourite": 5
+        },
+        {
+          "goods_id": "302",
+          "name": "娱乐机器人",
+          "base_demand": 70,
+          "ref_price": 927.0,
+          "favourite": 2
+        },
+        {
+          "goods_id": "303",
+          "name": "服务机器人",
+          "base_demand": 50,
+          "ref_price": 1750.0,
+          "favourite": 2
+        }
+      ]
+    }
+  ],
+  "ec_logistics": [
+    {
+      "id": "1",
+      "name": "运达",
+      "sign_fee": 10000.0,
+      "freight_rate_pct": 4.0
+    },
+    {
+      "id": "2",
+      "name": "远通",
+      "sign_fee": 25000.0,
+      "freight_rate_pct": 3.0
+    },
+    {
+      "id": "3",
+      "name": "顺风",
+      "sign_fee": 40000.0,
+      "freight_rate_pct": 2.5
+    }
+  ],
+  "ec_heat_actions": [
+    {
+      "id": "1",
+      "name": "购买关键字",
+      "people_needed": 1,
+      "role": "电商专员",
+      "cost": 5000.0,
+      "heat_gain": 15
+    },
+    {
+      "id": "2",
+      "name": "购买推广位",
+      "people_needed": 1,
+      "role": "电商专员",
+      "cost": 10000.0,
+      "heat_gain": 20
+    },
+    {
+      "id": "3",
+      "name": "购买标王",
+      "people_needed": 1,
+      "role": "电商专员",
+      "cost": 20000.0,
+      "heat_gain": 25
+    }
+  ],
+  "retail_areas": [
+    {
+      "id": "1001",
+      "name": "青岛店",
+      "description": "地处中小企业聚集区域，初始流量不大，客户很重视价格因素。",
+      "prosperity": 300.0,
+      "register_cost_formula": "prosperity * funds",
+      "estimated_register_cost": 36000.0,
+      "monthly_rent_per_shop": 9000.0,
+      "max_shops": 6,
+      "required_certificates": [],
+      "products": [
+        {
+          "goods_id": "201",
+          "name": "圆形外壳",
+          "base_sales": 1500,
+          "ref_price": 41.0
+        },
+        {
+          "goods_id": "202",
+          "name": "人型外壳",
+          "base_sales": 1000,
+          "ref_price": 94.0
+        },
+        {
+          "goods_id": "203",
+          "name": "清扫中枢",
+          "base_sales": 500,
+          "ref_price": 275.0
+        },
+        {
+          "goods_id": "204",
+          "name": "娱乐中枢",
+          "base_sales": 400,
+          "ref_price": 412.0
+        },
+        {
+          "goods_id": "205",
+          "name": "服务中枢",
+          "base_sales": 300,
+          "ref_price": 695.0
+        },
+        {
+          "goods_id": "301",
+          "name": "清扫机器人",
+          "base_sales": 300,
+          "ref_price": 633.0
+        },
+        {
+          "goods_id": "302",
+          "name": "娱乐机器人",
+          "base_sales": 200,
+          "ref_price": 937.0
+        },
+        {
+          "goods_id": "303",
+          "name": "服务机器人",
+          "base_sales": 100,
+          "ref_price": 1843.0
+        }
+      ]
+    },
+    {
+      "id": "1002",
+      "name": "上海店",
+      "description": "地处一线城市，客户能容忍高价。对开店资质有较高要求。",
+      "prosperity": 2500.0,
+      "register_cost_formula": "prosperity * funds",
+      "estimated_register_cost": 287500.0,
+      "monthly_rent_per_shop": 62500.0,
+      "max_shops": 4,
+      "required_certificates": [
+        {
+          "id": "103",
+          "name": "质量管理认证体系（ISO9001）"
+        },
+        {
+          "id": "109",
+          "name": "高新技术企业"
+        }
+      ],
+      "products": [
+        {
+          "goods_id": "201",
+          "name": "圆形外壳",
+          "base_sales": 1500,
+          "ref_price": 41.0
+        },
+        {
+          "goods_id": "202",
+          "name": "人型外壳",
+          "base_sales": 1000,
+          "ref_price": 94.0
+        },
+        {
+          "goods_id": "203",
+          "name": "清扫中枢",
+          "base_sales": 500,
+          "ref_price": 275.0
+        },
+        {
+          "goods_id": "204",
+          "name": "娱乐中枢",
+          "base_sales": 400,
+          "ref_price": 412.0
+        },
+        {
+          "goods_id": "205",
+          "name": "服务中枢",
+          "base_sales": 300,
+          "ref_price": 695.0
+        },
+        {
+          "goods_id": "301",
+          "name": "清扫机器人",
+          "base_sales": 300,
+          "ref_price": 633.0
+        },
+        {
+          "goods_id": "302",
+          "name": "娱乐机器人",
+          "base_sales": 200,
+          "ref_price": 937.0
+        },
+        {
+          "goods_id": "303",
+          "name": "服务机器人",
+          "base_sales": 100,
+          "ref_price": 1843.0
+        }
+      ]
+    },
+    {
+      "id": "1003",
+      "name": "北京店",
+      "description": "地处城市中心繁华商业地带，客户购买力高但也会关注价格。对开店资质有较高要求。",
+      "prosperity": 3000.0,
+      "register_cost_formula": "prosperity * funds",
+      "estimated_register_cost": 345000.0,
+      "monthly_rent_per_shop": 75000.0,
+      "max_shops": 3,
+      "required_certificates": [
+        {
+          "id": "103",
+          "name": "质量管理认证体系（ISO9001）"
+        },
+        {
+          "id": "106",
+          "name": "环境管理体系认证"
+        },
+        {
+          "id": "109",
+          "name": "高新技术企业"
+        }
+      ],
+      "products": [
+        {
+          "goods_id": "201",
+          "name": "圆形外壳",
+          "base_sales": 1500,
+          "ref_price": 41.0
+        },
+        {
+          "goods_id": "202",
+          "name": "人型外壳",
+          "base_sales": 1000,
+          "ref_price": 94.0
+        },
+        {
+          "goods_id": "203",
+          "name": "清扫中枢",
+          "base_sales": 500,
+          "ref_price": 275.0
+        },
+        {
+          "goods_id": "204",
+          "name": "娱乐中枢",
+          "base_sales": 400,
+          "ref_price": 412.0
+        },
+        {
+          "goods_id": "205",
+          "name": "服务中枢",
+          "base_sales": 300,
+          "ref_price": 695.0
+        },
+        {
+          "goods_id": "301",
+          "name": "清扫机器人",
+          "base_sales": 300,
+          "ref_price": 633.0
+        },
+        {
+          "goods_id": "302",
+          "name": "娱乐机器人",
+          "base_sales": 200,
+          "ref_price": 937.0
+        },
+        {
+          "goods_id": "303",
+          "name": "服务机器人",
+          "base_sales": 100,
+          "ref_price": 1843.0
+        }
+      ]
+    },
+    {
+      "id": "1004",
+      "name": "武汉店",
+      "description": "地处大学集中区域，学生多，消费活跃，比较重视价格。对开店资质有一定要求。",
+      "prosperity": 800.0,
+      "register_cost_formula": "prosperity * funds",
+      "estimated_register_cost": 96000.0,
+      "monthly_rent_per_shop": 24000.0,
+      "max_shops": 5,
+      "required_certificates": [
+        {
+          "id": "103",
+          "name": "质量管理认证体系（ISO9001）"
+        }
+      ],
+      "products": [
+        {
+          "goods_id": "201",
+          "name": "圆形外壳",
+          "base_sales": 1500,
+          "ref_price": 41.0
+        },
+        {
+          "goods_id": "202",
+          "name": "人型外壳",
+          "base_sales": 1000,
+          "ref_price": 94.0
+        },
+        {
+          "goods_id": "203",
+          "name": "清扫中枢",
+          "base_sales": 500,
+          "ref_price": 275.0
+        },
+        {
+          "goods_id": "204",
+          "name": "娱乐中枢",
+          "base_sales": 400,
+          "ref_price": 412.0
+        },
+        {
+          "goods_id": "205",
+          "name": "服务中枢",
+          "base_sales": 300,
+          "ref_price": 695.0
+        },
+        {
+          "goods_id": "301",
+          "name": "清扫机器人",
+          "base_sales": 300,
+          "ref_price": 633.0
+        },
+        {
+          "goods_id": "302",
+          "name": "娱乐机器人",
+          "base_sales": 200,
+          "ref_price": 937.0
+        },
+        {
+          "goods_id": "303",
+          "name": "服务机器人",
+          "base_sales": 100,
+          "ref_price": 1843.0
+        }
+      ]
+    },
+    {
+      "id": "1005",
+      "name": "杭州店",
+      "description": "地处城际交通枢纽，人流量较大，客户不太在意价格因素。对开店资质有一定要求。",
+      "prosperity": 1000.0,
+      "register_cost_formula": "prosperity * funds",
+      "estimated_register_cost": 120000.0,
+      "monthly_rent_per_shop": 30000.0,
+      "max_shops": 4,
+      "required_certificates": [
+        {
+          "id": "106",
+          "name": "环境管理体系认证"
+        }
+      ],
+      "products": [
+        {
+          "goods_id": "201",
+          "name": "圆形外壳",
+          "base_sales": 1500,
+          "ref_price": 41.0
+        },
+        {
+          "goods_id": "202",
+          "name": "人型外壳",
+          "base_sales": 1000,
+          "ref_price": 94.0
+        },
+        {
+          "goods_id": "203",
+          "name": "清扫中枢",
+          "base_sales": 500,
+          "ref_price": 275.0
+        },
+        {
+          "goods_id": "204",
+          "name": "娱乐中枢",
+          "base_sales": 400,
+          "ref_price": 412.0
+        },
+        {
+          "goods_id": "205",
+          "name": "服务中枢",
+          "base_sales": 300,
+          "ref_price": 695.0
+        },
+        {
+          "goods_id": "301",
+          "name": "清扫机器人",
+          "base_sales": 300,
+          "ref_price": 633.0
+        },
+        {
+          "goods_id": "302",
+          "name": "娱乐机器人",
+          "base_sales": 200,
+          "ref_price": 937.0
+        },
+        {
+          "goods_id": "303",
+          "name": "服务机器人",
+          "base_sales": 100,
+          "ref_price": 1843.0
+        }
+      ]
+    }
+  ],
+  "suppliers": [
+    {
+      "id": "10",
+      "name": "隆鑫原材公司",
+      "description": "普通的贸易公司，供应金属、塑料、五金等原材料。",
+      "open_months": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "is_all_year": true,
+      "tiers": {
+        "1": [
+          {
+            "item_id": "101",
+            "name": "塑胶材料",
+            "unit_price": 26.0,
+            "max_stock": 4000,
+            "bulk_price": 101500.0,
+            "bulk_implied_unit_price": 25.38
+          },
+          {
+            "item_id": "102",
+            "name": "合金框架",
+            "unit_price": 42.0,
+            "max_stock": 2000,
+            "bulk_price": 82000.0,
+            "bulk_implied_unit_price": 41.0
+          }
+        ],
+        "2": [
+          {
+            "item_id": "101",
+            "name": "塑胶材料",
+            "unit_price": 25.0,
+            "max_stock": 4500,
+            "bulk_price": 110000.0,
+            "bulk_implied_unit_price": 24.44
+          },
+          {
+            "item_id": "102",
+            "name": "合金框架",
+            "unit_price": 40.0,
+            "max_stock": 2500,
+            "bulk_price": 97500.0,
+            "bulk_implied_unit_price": 39.0
+          }
+        ],
+        "3": [
+          {
+            "item_id": "101",
+            "name": "塑胶材料",
+            "unit_price": 24.0,
+            "max_stock": 5000,
+            "bulk_price": 117000.0,
+            "bulk_implied_unit_price": 23.4
+          },
+          {
+            "item_id": "102",
+            "name": "合金框架",
+            "unit_price": 38.0,
+            "max_stock": 3000,
+            "bulk_price": 111000.0,
+            "bulk_implied_unit_price": 37.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "20",
+      "name": "环太电子元件厂",
+      "description": "普普通通的电子企业，供应各类电子中枢产品的材料。",
+      "open_months": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "is_all_year": true,
+      "tiers": {
+        "1": [
+          {
+            "item_id": "103",
+            "name": "便携主板",
+            "unit_price": 82.0,
+            "max_stock": 2000,
+            "bulk_price": 160000.0,
+            "bulk_implied_unit_price": 80.0
+          },
+          {
+            "item_id": "104",
+            "name": "动力器",
+            "unit_price": 119.0,
+            "max_stock": 2000,
+            "bulk_price": 232000.0,
+            "bulk_implied_unit_price": 116.0
+          },
+          {
+            "item_id": "105",
+            "name": "影音系统",
+            "unit_price": 104.0,
+            "max_stock": 1000,
+            "bulk_price": 101000.0,
+            "bulk_implied_unit_price": 101.0
+          },
+          {
+            "item_id": "106",
+            "name": "智能主板",
+            "unit_price": 258.0,
+            "max_stock": 1000,
+            "bulk_price": 252000.0,
+            "bulk_implied_unit_price": 252.0
+          },
+          {
+            "item_id": "107",
+            "name": "传感器",
+            "unit_price": 161.0,
+            "max_stock": 1000,
+            "bulk_price": 157000.0,
+            "bulk_implied_unit_price": 157.0
+          }
+        ],
+        "2": [
+          {
+            "item_id": "103",
+            "name": "便携主板",
+            "unit_price": 79.0,
+            "max_stock": 2500,
+            "bulk_price": 193000.0,
+            "bulk_implied_unit_price": 77.2
+          },
+          {
+            "item_id": "104",
+            "name": "动力器",
+            "unit_price": 114.0,
+            "max_stock": 2500,
+            "bulk_price": 279000.0,
+            "bulk_implied_unit_price": 111.6
+          },
+          {
+            "item_id": "105",
+            "name": "影音系统",
+            "unit_price": 100.0,
+            "max_stock": 1250,
+            "bulk_price": 121000.0,
+            "bulk_implied_unit_price": 96.8
+          },
+          {
+            "item_id": "106",
+            "name": "智能主板",
+            "unit_price": 248.0,
+            "max_stock": 1250,
+            "bulk_price": 303000.0,
+            "bulk_implied_unit_price": 242.4
+          },
+          {
+            "item_id": "107",
+            "name": "传感器",
+            "unit_price": 154.0,
+            "max_stock": 1250,
+            "bulk_price": 188000.0,
+            "bulk_implied_unit_price": 150.4
+          }
+        ],
+        "3": [
+          {
+            "item_id": "103",
+            "name": "便携主板",
+            "unit_price": 76.0,
+            "max_stock": 3000,
+            "bulk_price": 223000.0,
+            "bulk_implied_unit_price": 74.33
+          },
+          {
+            "item_id": "104",
+            "name": "动力器",
+            "unit_price": 109.0,
+            "max_stock": 3000,
+            "bulk_price": 320000.0,
+            "bulk_implied_unit_price": 106.67
+          },
+          {
+            "item_id": "105",
+            "name": "影音系统",
+            "unit_price": 96.0,
+            "max_stock": 1500,
+            "bulk_price": 139000.0,
+            "bulk_implied_unit_price": 92.67
+          },
+          {
+            "item_id": "106",
+            "name": "智能主板",
+            "unit_price": 238.0,
+            "max_stock": 1500,
+            "bulk_price": 349000.0,
+            "bulk_implied_unit_price": 232.67
+          },
+          {
+            "item_id": "107",
+            "name": "传感器",
+            "unit_price": 147.0,
+            "max_stock": 1500,
+            "bulk_price": 216000.0,
+            "bulk_implied_unit_price": 144.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "30",
+      "name": "红星加工厂",
+      "description": "普普通通的加工型企业，供应成品机器人所需的材料和半成品。",
+      "open_months": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "is_all_year": true,
+      "tiers": {
+        "1": [
+          {
+            "item_id": "108",
+            "name": "电池",
+            "unit_price": 78.0,
+            "max_stock": 2000,
+            "bulk_price": 152000.0,
+            "bulk_implied_unit_price": 76.0
+          },
+          {
+            "item_id": "109",
+            "name": "高能电池",
+            "unit_price": 288.0,
+            "max_stock": 1000,
+            "bulk_price": 223000.0,
+            "bulk_implied_unit_price": 223.0
+          },
+          {
+            "item_id": "110",
+            "name": "操作面板",
+            "unit_price": 187.0,
+            "max_stock": 1000,
+            "bulk_price": 183000.0,
+            "bulk_implied_unit_price": 183.0
+          },
+          {
+            "item_id": "201",
+            "name": "圆形外壳",
+            "unit_price": 49.0,
+            "max_stock": 1000,
+            "bulk_price": 48000.0,
+            "bulk_implied_unit_price": 48.0
+          },
+          {
+            "item_id": "202",
+            "name": "人型外壳",
+            "unit_price": 112.0,
+            "max_stock": 1000,
+            "bulk_price": 109000.0,
+            "bulk_implied_unit_price": 109.0
+          },
+          {
+            "item_id": "203",
+            "name": "清扫中枢",
+            "unit_price": 329.0,
+            "max_stock": 800,
+            "bulk_price": 257000.0,
+            "bulk_implied_unit_price": 321.25
+          },
+          {
+            "item_id": "204",
+            "name": "娱乐中枢",
+            "unit_price": 492.0,
+            "max_stock": 600,
+            "bulk_price": 289000.0,
+            "bulk_implied_unit_price": 481.67
+          },
+          {
+            "item_id": "205",
+            "name": "服务中枢",
+            "unit_price": 831.0,
+            "max_stock": 400,
+            "bulk_price": 325000.0,
+            "bulk_implied_unit_price": 812.5
+          }
+        ],
+        "2": [
+          {
+            "item_id": "108",
+            "name": "电池",
+            "unit_price": 75.0,
+            "max_stock": 2500,
+            "bulk_price": 183000.0,
+            "bulk_implied_unit_price": 73.2
+          },
+          {
+            "item_id": "109",
+            "name": "高能电池",
+            "unit_price": 220.0,
+            "max_stock": 1250,
+            "bulk_price": 269000.0,
+            "bulk_implied_unit_price": 215.2
+          },
+          {
+            "item_id": "110",
+            "name": "操作面板",
+            "unit_price": 180.0,
+            "max_stock": 1250,
+            "bulk_price": 220000.0,
+            "bulk_implied_unit_price": 176.0
+          },
+          {
+            "item_id": "201",
+            "name": "圆形外壳",
+            "unit_price": 47.0,
+            "max_stock": 1250,
+            "bulk_price": 57500.0,
+            "bulk_implied_unit_price": 46.0
+          },
+          {
+            "item_id": "202",
+            "name": "人型外壳",
+            "unit_price": 108.0,
+            "max_stock": 1250,
+            "bulk_price": 132000.0,
+            "bulk_implied_unit_price": 105.6
+          },
+          {
+            "item_id": "203",
+            "name": "清扫中枢",
+            "unit_price": 316.0,
+            "max_stock": 1200,
+            "bulk_price": 371000.0,
+            "bulk_implied_unit_price": 309.17
+          },
+          {
+            "item_id": "204",
+            "name": "娱乐中枢",
+            "unit_price": 473.0,
+            "max_stock": 900,
+            "bulk_price": 417000.0,
+            "bulk_implied_unit_price": 463.33
+          },
+          {
+            "item_id": "205",
+            "name": "服务中枢",
+            "unit_price": 799.0,
+            "max_stock": 600,
+            "bulk_price": 469000.0,
+            "bulk_implied_unit_price": 781.67
+          }
+        ],
+        "3": [
+          {
+            "item_id": "108",
+            "name": "电池",
+            "unit_price": 72.0,
+            "max_stock": 3000,
+            "bulk_price": 211000.0,
+            "bulk_implied_unit_price": 70.33
+          },
+          {
+            "item_id": "109",
+            "name": "高能电池",
+            "unit_price": 212.0,
+            "max_stock": 1500,
+            "bulk_price": 311000.0,
+            "bulk_implied_unit_price": 207.33
+          },
+          {
+            "item_id": "110",
+            "name": "操作面板",
+            "unit_price": 173.0,
+            "max_stock": 1500,
+            "bulk_price": 254000.0,
+            "bulk_implied_unit_price": 169.33
+          },
+          {
+            "item_id": "201",
+            "name": "圆形外壳",
+            "unit_price": 45.0,
+            "max_stock": 1500,
+            "bulk_price": 66000.0,
+            "bulk_implied_unit_price": 44.0
+          },
+          {
+            "item_id": "202",
+            "name": "人型外壳",
+            "unit_price": 104.0,
+            "max_stock": 1500,
+            "bulk_price": 152000.0,
+            "bulk_implied_unit_price": 101.33
+          },
+          {
+            "item_id": "203",
+            "name": "清扫中枢",
+            "unit_price": 303.0,
+            "max_stock": 1600,
+            "bulk_price": 475000.0,
+            "bulk_implied_unit_price": 296.88
+          },
+          {
+            "item_id": "204",
+            "name": "娱乐中枢",
+            "unit_price": 454.0,
+            "max_stock": 1200,
+            "bulk_price": 533000.0,
+            "bulk_implied_unit_price": 444.17
+          },
+          {
+            "item_id": "205",
+            "name": "服务中枢",
+            "unit_price": 767.0,
+            "max_stock": 800,
+            "bulk_price": 601000.0,
+            "bulk_implied_unit_price": 751.25
+          }
+        ]
+      }
+    },
+    {
+      "id": "40",
+      "name": "神州机电商行",
+      "description": "国内最大的供应商，货源十分充足，连成品机器人也可以买得到。单价较高，但团购优惠力度也较大。",
+      "open_months": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "is_all_year": true,
+      "tiers": {
+        "1": [
+          {
+            "item_id": "101",
+            "name": "塑胶材料",
+            "unit_price": 27.0,
+            "max_stock": 10000,
+            "bulk_price": 253000.0,
+            "bulk_implied_unit_price": 25.3
+          },
+          {
+            "item_id": "102",
+            "name": "合金框架",
+            "unit_price": 44.0,
+            "max_stock": 5000,
+            "bulk_price": 206000.0,
+            "bulk_implied_unit_price": 41.2
+          },
+          {
+            "item_id": "103",
+            "name": "便携主板",
+            "unit_price": 86.0,
+            "max_stock": 5000,
+            "bulk_price": 404000.0,
+            "bulk_implied_unit_price": 80.8
+          },
+          {
+            "item_id": "104",
+            "name": "动力器",
+            "unit_price": 126.0,
+            "max_stock": 5000,
+            "bulk_price": 592000.0,
+            "bulk_implied_unit_price": 118.4
+          },
+          {
+            "item_id": "105",
+            "name": "影音系统",
+            "unit_price": 110.0,
+            "max_stock": 2000,
+            "bulk_price": 204000.0,
+            "bulk_implied_unit_price": 102.0
+          },
+          {
+            "item_id": "106",
+            "name": "智能主板",
+            "unit_price": 270.0,
+            "max_stock": 2000,
+            "bulk_price": 507000.0,
+            "bulk_implied_unit_price": 253.5
+          },
+          {
+            "item_id": "107",
+            "name": "传感器",
+            "unit_price": 169.0,
+            "max_stock": 2000,
+            "bulk_price": 317000.0,
+            "bulk_implied_unit_price": 158.5
+          },
+          {
+            "item_id": "108",
+            "name": "电池",
+            "unit_price": 81.0,
+            "max_stock": 5000,
+            "bulk_price": 380000.0,
+            "bulk_implied_unit_price": 76.0
+          },
+          {
+            "item_id": "109",
+            "name": "高能电池",
+            "unit_price": 236.0,
+            "max_stock": 2000,
+            "bulk_price": 443000.0,
+            "bulk_implied_unit_price": 221.5
+          },
+          {
+            "item_id": "110",
+            "name": "操作面板",
+            "unit_price": 194.0,
+            "max_stock": 2000,
+            "bulk_price": 364000.0,
+            "bulk_implied_unit_price": 182.0
+          },
+          {
+            "item_id": "201",
+            "name": "圆形外壳",
+            "unit_price": 51.0,
+            "max_stock": 1000,
+            "bulk_price": 49900.0,
+            "bulk_implied_unit_price": 49.9
+          },
+          {
+            "item_id": "202",
+            "name": "人型外壳",
+            "unit_price": 116.0,
+            "max_stock": 1000,
+            "bulk_price": 113600.0,
+            "bulk_implied_unit_price": 113.6
+          },
+          {
+            "item_id": "203",
+            "name": "清扫中枢",
+            "unit_price": 342.0,
+            "max_stock": 1500,
+            "bulk_price": 482000.0,
+            "bulk_implied_unit_price": 321.33
+          },
+          {
+            "item_id": "204",
+            "name": "娱乐中枢",
+            "unit_price": 512.0,
+            "max_stock": 1000,
+            "bulk_price": 481000.0,
+            "bulk_implied_unit_price": 481.0
+          },
+          {
+            "item_id": "205",
+            "name": "服务中枢",
+            "unit_price": 864.0,
+            "max_stock": 1000,
+            "bulk_price": 812000.0,
+            "bulk_implied_unit_price": 812.0
+          },
+          {
+            "item_id": "301",
+            "name": "清扫机器人",
+            "unit_price": 790.0,
+            "max_stock": 600,
+            "bulk_price": 450000.0,
+            "bulk_implied_unit_price": 750.0
+          },
+          {
+            "item_id": "302",
+            "name": "娱乐机器人",
+            "unit_price": 1155.0,
+            "max_stock": 500,
+            "bulk_price": 548000.0,
+            "bulk_implied_unit_price": 1096.0
+          },
+          {
+            "item_id": "303",
+            "name": "服务机器人",
+            "unit_price": 2246.0,
+            "max_stock": 300,
+            "bulk_price": 640000.0,
+            "bulk_implied_unit_price": 2133.33
+          }
+        ],
+        "2": [
+          {
+            "item_id": "101",
+            "name": "塑胶材料",
+            "unit_price": 26.0,
+            "max_stock": 15000,
+            "bulk_price": 365000.0,
+            "bulk_implied_unit_price": 24.33
+          },
+          {
+            "item_id": "102",
+            "name": "合金框架",
+            "unit_price": 42.0,
+            "max_stock": 7000,
+            "bulk_price": 275000.0,
+            "bulk_implied_unit_price": 39.29
+          },
+          {
+            "item_id": "103",
+            "name": "便携主板",
+            "unit_price": 83.0,
+            "max_stock": 7000,
+            "bulk_price": 543000.0,
+            "bulk_implied_unit_price": 77.57
+          },
+          {
+            "item_id": "104",
+            "name": "动力器",
+            "unit_price": 120.0,
+            "max_stock": 7000,
+            "bulk_price": 785000.0,
+            "bulk_implied_unit_price": 112.14
+          },
+          {
+            "item_id": "105",
+            "name": "影音系统",
+            "unit_price": 105.0,
+            "max_stock": 4000,
+            "bulk_price": 393000.0,
+            "bulk_implied_unit_price": 98.25
+          },
+          {
+            "item_id": "106",
+            "name": "智能主板",
+            "unit_price": 260.0,
+            "max_stock": 4000,
+            "bulk_price": 985000.0,
+            "bulk_implied_unit_price": 246.25
+          },
+          {
+            "item_id": "107",
+            "name": "传感器",
+            "unit_price": 162.0,
+            "max_stock": 4000,
+            "bulk_price": 609000.0,
+            "bulk_implied_unit_price": 152.25
+          },
+          {
+            "item_id": "108",
+            "name": "电池",
+            "unit_price": 78.0,
+            "max_stock": 7000,
+            "bulk_price": 513000.0,
+            "bulk_implied_unit_price": 73.29
+          },
+          {
+            "item_id": "109",
+            "name": "高能电池",
+            "unit_price": 228.0,
+            "max_stock": 4000,
+            "bulk_price": 857000.0,
+            "bulk_implied_unit_price": 214.25
+          },
+          {
+            "item_id": "110",
+            "name": "操作面板",
+            "unit_price": 187.0,
+            "max_stock": 4000,
+            "bulk_price": 703000.0,
+            "bulk_implied_unit_price": 175.75
+          },
+          {
+            "item_id": "201",
+            "name": "圆形外壳",
+            "unit_price": 49.0,
+            "max_stock": 1500,
+            "bulk_price": 72000.0,
+            "bulk_implied_unit_price": 48.0
+          },
+          {
+            "item_id": "202",
+            "name": "人型外壳",
+            "unit_price": 112.0,
+            "max_stock": 1500,
+            "bulk_price": 164600.0,
+            "bulk_implied_unit_price": 109.73
+          },
+          {
+            "item_id": "203",
+            "name": "清扫中枢",
+            "unit_price": 329.0,
+            "max_stock": 2500,
+            "bulk_price": 773000.0,
+            "bulk_implied_unit_price": 309.2
+          },
+          {
+            "item_id": "204",
+            "name": "娱乐中枢",
+            "unit_price": 492.0,
+            "max_stock": 2000,
+            "bulk_price": 924000.0,
+            "bulk_implied_unit_price": 462.0
+          },
+          {
+            "item_id": "205",
+            "name": "服务中枢",
+            "unit_price": 831.0,
+            "max_stock": 2000,
+            "bulk_price": 1562000.0,
+            "bulk_implied_unit_price": 781.0
+          },
+          {
+            "item_id": "301",
+            "name": "清扫机器人",
+            "unit_price": 760.0,
+            "max_stock": 800,
+            "bulk_price": 577000.0,
+            "bulk_implied_unit_price": 721.25
+          },
+          {
+            "item_id": "302",
+            "name": "娱乐机器人",
+            "unit_price": 1111.0,
+            "max_stock": 600,
+            "bulk_price": 633000.0,
+            "bulk_implied_unit_price": 1055.0
+          },
+          {
+            "item_id": "303",
+            "name": "服务机器人",
+            "unit_price": 2160.0,
+            "max_stock": 400,
+            "bulk_price": 820000.0,
+            "bulk_implied_unit_price": 2050.0
+          }
+        ],
+        "3": [
+          {
+            "item_id": "101",
+            "name": "塑胶材料",
+            "unit_price": 25.0,
+            "max_stock": 20000,
+            "bulk_price": 470000.0,
+            "bulk_implied_unit_price": 23.5
+          },
+          {
+            "item_id": "102",
+            "name": "合金框架",
+            "unit_price": 40.0,
+            "max_stock": 10000,
+            "bulk_price": 376000.0,
+            "bulk_implied_unit_price": 37.6
+          },
+          {
+            "item_id": "103",
+            "name": "便携主板",
+            "unit_price": 80.0,
+            "max_stock": 10000,
+            "bulk_price": 752000.0,
+            "bulk_implied_unit_price": 75.2
+          },
+          {
+            "item_id": "104",
+            "name": "动力器",
+            "unit_price": 114.0,
+            "max_stock": 10000,
+            "bulk_price": 1070000.0,
+            "bulk_implied_unit_price": 107.0
+          },
+          {
+            "item_id": "105",
+            "name": "影音系统",
+            "unit_price": 100.0,
+            "max_stock": 6000,
+            "bulk_price": 558000.0,
+            "bulk_implied_unit_price": 93.0
+          },
+          {
+            "item_id": "106",
+            "name": "智能主板",
+            "unit_price": 250.0,
+            "max_stock": 6000,
+            "bulk_price": 1410000.0,
+            "bulk_implied_unit_price": 235.0
+          },
+          {
+            "item_id": "107",
+            "name": "传感器",
+            "unit_price": 155.0,
+            "max_stock": 6000,
+            "bulk_price": 874000.0,
+            "bulk_implied_unit_price": 145.67
+          },
+          {
+            "item_id": "108",
+            "name": "电池",
+            "unit_price": 75.0,
+            "max_stock": 10000,
+            "bulk_price": 700000.0,
+            "bulk_implied_unit_price": 70.0
+          },
+          {
+            "item_id": "109",
+            "name": "高能电池",
+            "unit_price": 220.0,
+            "max_stock": 6000,
+            "bulk_price": 1240000.0,
+            "bulk_implied_unit_price": 206.67
+          },
+          {
+            "item_id": "110",
+            "name": "操作面板",
+            "unit_price": 180.0,
+            "max_stock": 6000,
+            "bulk_price": 1015000.0,
+            "bulk_implied_unit_price": 169.17
+          },
+          {
+            "item_id": "201",
+            "name": "圆形外壳",
+            "unit_price": 47.0,
+            "max_stock": 2000,
+            "bulk_price": 92100.0,
+            "bulk_implied_unit_price": 46.05
+          },
+          {
+            "item_id": "202",
+            "name": "人型外壳",
+            "unit_price": 108.0,
+            "max_stock": 2000,
+            "bulk_price": 211600.0,
+            "bulk_implied_unit_price": 105.8
+          },
+          {
+            "item_id": "203",
+            "name": "清扫中枢",
+            "unit_price": 316.0,
+            "max_stock": 3500,
+            "bulk_price": 1039000.0,
+            "bulk_implied_unit_price": 296.86
+          },
+          {
+            "item_id": "204",
+            "name": "娱乐中枢",
+            "unit_price": 472.0,
+            "max_stock": 3000,
+            "bulk_price": 1331000.0,
+            "bulk_implied_unit_price": 443.67
+          },
+          {
+            "item_id": "205",
+            "name": "服务中枢",
+            "unit_price": 798.0,
+            "max_stock": 3000,
+            "bulk_price": 2250000.0,
+            "bulk_implied_unit_price": 750.0
+          },
+          {
+            "item_id": "301",
+            "name": "清扫机器人",
+            "unit_price": 730.0,
+            "max_stock": 1000,
+            "bulk_price": 693000.0,
+            "bulk_implied_unit_price": 693.0
+          },
+          {
+            "item_id": "302",
+            "name": "娱乐机器人",
+            "unit_price": 1067.0,
+            "max_stock": 800,
+            "bulk_price": 810000.0,
+            "bulk_implied_unit_price": 1012.5
+          },
+          {
+            "item_id": "303",
+            "name": "服务机器人",
+            "unit_price": 2074.0,
+            "max_stock": 500,
+            "bulk_price": 985000.0,
+            "bulk_implied_unit_price": 1970.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "50",
+      "name": "AF机械材料协会",
+      "description": "世界知名的贸易组织，集中于机械材料业务。提供非常廉价商品展销，每年只开放两次。3月和9月。",
+      "open_months": [
+        3,
+        9
+      ],
+      "is_all_year": false,
+      "tiers": {
+        "1": [
+          {
+            "item_id": "101",
+            "name": "塑胶材料",
+            "unit_price": 24.0,
+            "max_stock": 5000,
+            "bulk_price": 117000.0,
+            "bulk_implied_unit_price": 23.4
+          },
+          {
+            "item_id": "102",
+            "name": "合金框架",
+            "unit_price": 38.0,
+            "max_stock": 3000,
+            "bulk_price": 111000.0,
+            "bulk_implied_unit_price": 37.0
+          },
+          {
+            "item_id": "103",
+            "name": "便携主板",
+            "unit_price": 76.0,
+            "max_stock": 3000,
+            "bulk_price": 223000.0,
+            "bulk_implied_unit_price": 74.33
+          },
+          {
+            "item_id": "104",
+            "name": "动力器",
+            "unit_price": 109.0,
+            "max_stock": 3000,
+            "bulk_price": 320000.0,
+            "bulk_implied_unit_price": 106.67
+          },
+          {
+            "item_id": "105",
+            "name": "影音系统",
+            "unit_price": 96.0,
+            "max_stock": 1500,
+            "bulk_price": 139000.0,
+            "bulk_implied_unit_price": 92.67
+          },
+          {
+            "item_id": "106",
+            "name": "智能主板",
+            "unit_price": 238.0,
+            "max_stock": 1500,
+            "bulk_price": 349000.0,
+            "bulk_implied_unit_price": 232.67
+          },
+          {
+            "item_id": "107",
+            "name": "传感器",
+            "unit_price": 147.0,
+            "max_stock": 1500,
+            "bulk_price": 216000.0,
+            "bulk_implied_unit_price": 144.0
+          },
+          {
+            "item_id": "108",
+            "name": "电池",
+            "unit_price": 72.0,
+            "max_stock": 3000,
+            "bulk_price": 211000.0,
+            "bulk_implied_unit_price": 70.33
+          },
+          {
+            "item_id": "109",
+            "name": "高能电池",
+            "unit_price": 212.0,
+            "max_stock": 1500,
+            "bulk_price": 311000.0,
+            "bulk_implied_unit_price": 207.33
+          },
+          {
+            "item_id": "110",
+            "name": "操作面板",
+            "unit_price": 173.0,
+            "max_stock": 1500,
+            "bulk_price": 254000.0,
+            "bulk_implied_unit_price": 169.33
+          }
+        ],
+        "2": [
+          {
+            "item_id": "101",
+            "name": "塑胶材料",
+            "unit_price": 23.0,
+            "max_stock": 7500,
+            "bulk_price": 169000.0,
+            "bulk_implied_unit_price": 22.53
+          },
+          {
+            "item_id": "102",
+            "name": "合金框架",
+            "unit_price": 36.0,
+            "max_stock": 4000,
+            "bulk_price": 141000.0,
+            "bulk_implied_unit_price": 35.25
+          },
+          {
+            "item_id": "103",
+            "name": "便携主板",
+            "unit_price": 73.0,
+            "max_stock": 4000,
+            "bulk_price": 286000.0,
+            "bulk_implied_unit_price": 71.5
+          },
+          {
+            "item_id": "104",
+            "name": "动力器",
+            "unit_price": 104.0,
+            "max_stock": 4000,
+            "bulk_price": 407000.0,
+            "bulk_implied_unit_price": 101.75
+          },
+          {
+            "item_id": "105",
+            "name": "影音系统",
+            "unit_price": 92.0,
+            "max_stock": 2000,
+            "bulk_price": 178000.0,
+            "bulk_implied_unit_price": 89.0
+          },
+          {
+            "item_id": "106",
+            "name": "智能主板",
+            "unit_price": 229.0,
+            "max_stock": 2000,
+            "bulk_price": 448000.0,
+            "bulk_implied_unit_price": 224.0
+          },
+          {
+            "item_id": "107",
+            "name": "传感器",
+            "unit_price": 140.0,
+            "max_stock": 2000,
+            "bulk_price": 274000.0,
+            "bulk_implied_unit_price": 137.0
+          },
+          {
+            "item_id": "108",
+            "name": "电池",
+            "unit_price": 69.0,
+            "max_stock": 4000,
+            "bulk_price": 270000.0,
+            "bulk_implied_unit_price": 67.5
+          },
+          {
+            "item_id": "109",
+            "name": "高能电池",
+            "unit_price": 204.0,
+            "max_stock": 2000,
+            "bulk_price": 399000.0,
+            "bulk_implied_unit_price": 199.5
+          },
+          {
+            "item_id": "110",
+            "name": "操作面板",
+            "unit_price": 166.0,
+            "max_stock": 2000,
+            "bulk_price": 325000.0,
+            "bulk_implied_unit_price": 162.5
+          }
+        ],
+        "3": [
+          {
+            "item_id": "101",
+            "name": "塑胶材料",
+            "unit_price": 22.0,
+            "max_stock": 10000,
+            "bulk_price": 215000.0,
+            "bulk_implied_unit_price": 21.5
+          },
+          {
+            "item_id": "102",
+            "name": "合金框架",
+            "unit_price": 35.0,
+            "max_stock": 5000,
+            "bulk_price": 171000.0,
+            "bulk_implied_unit_price": 34.2
+          },
+          {
+            "item_id": "103",
+            "name": "便携主板",
+            "unit_price": 70.0,
+            "max_stock": 5000,
+            "bulk_price": 343000.0,
+            "bulk_implied_unit_price": 68.6
+          },
+          {
+            "item_id": "104",
+            "name": "动力器",
+            "unit_price": 99.0,
+            "max_stock": 5000,
+            "bulk_price": 485000.0,
+            "bulk_implied_unit_price": 97.0
+          },
+          {
+            "item_id": "105",
+            "name": "影音系统",
+            "unit_price": 88.0,
+            "max_stock": 2500,
+            "bulk_price": 213000.0,
+            "bulk_implied_unit_price": 85.2
+          },
+          {
+            "item_id": "106",
+            "name": "智能主板",
+            "unit_price": 220.0,
+            "max_stock": 2500,
+            "bulk_price": 539000.0,
+            "bulk_implied_unit_price": 215.6
+          },
+          {
+            "item_id": "107",
+            "name": "传感器",
+            "unit_price": 133.0,
+            "max_stock": 2500,
+            "bulk_price": 325000.0,
+            "bulk_implied_unit_price": 130.0
+          },
+          {
+            "item_id": "108",
+            "name": "电池",
+            "unit_price": 66.0,
+            "max_stock": 5000,
+            "bulk_price": 323000.0,
+            "bulk_implied_unit_price": 64.6
+          },
+          {
+            "item_id": "109",
+            "name": "高能电池",
+            "unit_price": 196.0,
+            "max_stock": 2500,
+            "bulk_price": 480000.0,
+            "bulk_implied_unit_price": 192.0
+          },
+          {
+            "item_id": "110",
+            "name": "操作面板",
+            "unit_price": 159.0,
+            "max_stock": 2500,
+            "bulk_price": 389000.0,
+            "bulk_implied_unit_price": 155.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "60",
+      "name": "南洋机贸集团",
+      "description": "国际知名贸易集团，供应各类半成品。以价格低廉为卖点。由于远在海外，每三个月接一次国内的采购单。1,4,7,10月",
+      "open_months": [
+        1,
+        4,
+        7,
+        10
+      ],
+      "is_all_year": false,
+      "tiers": {
+        "1": [
+          {
+            "item_id": "201",
+            "name": "圆形外壳",
+            "unit_price": 45.0,
+            "max_stock": 2000,
+            "bulk_price": 88000.0,
+            "bulk_implied_unit_price": 44.0
+          },
+          {
+            "item_id": "202",
+            "name": "人型外壳",
+            "unit_price": 105.0,
+            "max_stock": 1500,
+            "bulk_price": 154000.0,
+            "bulk_implied_unit_price": 102.67
+          },
+          {
+            "item_id": "203",
+            "name": "清扫中枢",
+            "unit_price": 303.0,
+            "max_stock": 500,
+            "bulk_price": 148000.0,
+            "bulk_implied_unit_price": 296.0
+          },
+          {
+            "item_id": "204",
+            "name": "娱乐中枢",
+            "unit_price": 454.0,
+            "max_stock": 500,
+            "bulk_price": 222000.0,
+            "bulk_implied_unit_price": 444.0
+          },
+          {
+            "item_id": "205",
+            "name": "服务中枢",
+            "unit_price": 767.0,
+            "max_stock": 300,
+            "bulk_price": 225000.0,
+            "bulk_implied_unit_price": 750.0
+          }
+        ],
+        "2": [
+          {
+            "item_id": "201",
+            "name": "圆形外壳",
+            "unit_price": 43.0,
+            "max_stock": 2500,
+            "bulk_price": 105000.0,
+            "bulk_implied_unit_price": 42.0
+          },
+          {
+            "item_id": "202",
+            "name": "人型外壳",
+            "unit_price": 100.0,
+            "max_stock": 2000,
+            "bulk_price": 196000.0,
+            "bulk_implied_unit_price": 98.0
+          },
+          {
+            "item_id": "203",
+            "name": "清扫中枢",
+            "unit_price": 291.0,
+            "max_stock": 700,
+            "bulk_price": 199000.0,
+            "bulk_implied_unit_price": 284.29
+          },
+          {
+            "item_id": "204",
+            "name": "娱乐中枢",
+            "unit_price": 436.0,
+            "max_stock": 700,
+            "bulk_price": 299000.0,
+            "bulk_implied_unit_price": 427.14
+          },
+          {
+            "item_id": "205",
+            "name": "服务中枢",
+            "unit_price": 736.0,
+            "max_stock": 500,
+            "bulk_price": 360000.0,
+            "bulk_implied_unit_price": 720.0
+          }
+        ],
+        "3": [
+          {
+            "item_id": "201",
+            "name": "圆形外壳",
+            "unit_price": 41.0,
+            "max_stock": 3000,
+            "bulk_price": 120000.0,
+            "bulk_implied_unit_price": 40.0
+          },
+          {
+            "item_id": "202",
+            "name": "人型外壳",
+            "unit_price": 96.0,
+            "max_stock": 2500,
+            "bulk_price": 235000.0,
+            "bulk_implied_unit_price": 94.0
+          },
+          {
+            "item_id": "203",
+            "name": "清扫中枢",
+            "unit_price": 279.0,
+            "max_stock": 1000,
+            "bulk_price": 273000.0,
+            "bulk_implied_unit_price": 273.0
+          },
+          {
+            "item_id": "204",
+            "name": "娱乐中枢",
+            "unit_price": 419.0,
+            "max_stock": 1000,
+            "bulk_price": 410000.0,
+            "bulk_implied_unit_price": 410.0
+          },
+          {
+            "item_id": "205",
+            "name": "服务中枢",
+            "unit_price": 707.0,
+            "max_stock": 800,
+            "bulk_price": 554000.0,
+            "bulk_implied_unit_price": 692.5
+          }
+        ]
+      }
+    }
+  ],
+  "season_price_index": {
+    "101": [
+      {
+        "round": 1,
+        "index_pct": 100
+      },
+      {
+        "round": 4,
+        "index_pct": 98
+      },
+      {
+        "round": 6,
+        "index_pct": 95
+      },
+      {
+        "round": 8,
+        "index_pct": 93
+      },
+      {
+        "round": 10,
+        "index_pct": 91
+      },
+      {
+        "round": 12,
+        "index_pct": 90
+      },
+      {
+        "round": 13,
+        "index_pct": 89
+      },
+      {
+        "round": 14,
+        "index_pct": 95
+      },
+      {
+        "round": 15,
+        "index_pct": 92
+      },
+      {
+        "round": 16,
+        "index_pct": 94
+      },
+      {
+        "round": 17,
+        "index_pct": 88
+      }
+    ],
+    "102": [
+      {
+        "round": 1,
+        "index_pct": 100
+      },
+      {
+        "round": 5,
+        "index_pct": 99
+      },
+      {
+        "round": 6,
+        "index_pct": 97
+      },
+      {
+        "round": 7,
+        "index_pct": 96
+      },
+      {
+        "round": 9,
+        "index_pct": 98
+      },
+      {
+        "round": 11,
+        "index_pct": 97
+      },
+      {
+        "round": 13,
+        "index_pct": 95
+      },
+      {
+        "round": 15,
+        "index_pct": 93
+      },
+      {
+        "round": 16,
+        "index_pct": 92
+      },
+      {
+        "round": 17,
+        "index_pct": 90
+      },
+      {
+        "round": 18,
+        "index_pct": 88
+      }
+    ],
+    "103": [
+      {
+        "round": 1,
+        "index_pct": 99
+      },
+      {
+        "round": 3,
+        "index_pct": 100
+      },
+      {
+        "round": 4,
+        "index_pct": 98
+      },
+      {
+        "round": 8,
+        "index_pct": 95
+      },
+      {
+        "round": 9,
+        "index_pct": 96
+      },
+      {
+        "round": 11,
+        "index_pct": 93
+      },
+      {
+        "round": 13,
+        "index_pct": 92
+      },
+      {
+        "round": 14,
+        "index_pct": 90
+      },
+      {
+        "round": 15,
+        "index_pct": 92
+      },
+      {
+        "round": 16,
+        "index_pct": 89
+      }
+    ],
+    "104": [
+      {
+        "round": 1,
+        "index_pct": 99
+      },
+      {
+        "round": 2,
+        "index_pct": 100
+      },
+      {
+        "round": 5,
+        "index_pct": 98
+      },
+      {
+        "round": 9,
+        "index_pct": 95
+      },
+      {
+        "round": 10,
+        "index_pct": 96
+      },
+      {
+        "round": 12,
+        "index_pct": 93
+      },
+      {
+        "round": 14,
+        "index_pct": 92
+      },
+      {
+        "round": 15,
+        "index_pct": 90
+      },
+      {
+        "round": 16,
+        "index_pct": 92
+      },
+      {
+        "round": 17,
+        "index_pct": 89
+      }
+    ],
+    "105": [
+      {
+        "round": 1,
+        "index_pct": 95
+      },
+      {
+        "round": 3,
+        "index_pct": 96
+      },
+      {
+        "round": 5,
+        "index_pct": 98
+      },
+      {
+        "round": 7,
+        "index_pct": 100
+      },
+      {
+        "round": 11,
+        "index_pct": 98
+      },
+      {
+        "round": 13,
+        "index_pct": 99
+      },
+      {
+        "round": 15,
+        "index_pct": 95
+      },
+      {
+        "round": 17,
+        "index_pct": 93
+      },
+      {
+        "round": 19,
+        "index_pct": 90
+      }
+    ],
+    "106": [
+      {
+        "round": 1,
+        "index_pct": 95
+      },
+      {
+        "round": 5,
+        "index_pct": 98
+      },
+      {
+        "round": 6,
+        "index_pct": 99
+      },
+      {
+        "round": 7,
+        "index_pct": 100
+      },
+      {
+        "round": 8,
+        "index_pct": 95
+      },
+      {
+        "round": 10,
+        "index_pct": 93
+      },
+      {
+        "round": 15,
+        "index_pct": 92
+      },
+      {
+        "round": 17,
+        "index_pct": 93
+      },
+      {
+        "round": 19,
+        "index_pct": 95
+      },
+      {
+        "round": 21,
+        "index_pct": 98
+      },
+      {
+        "round": 23,
+        "index_pct": 100
+      },
+      {
+        "round": 24,
+        "index_pct": 98
+      },
+      {
+        "round": 25,
+        "index_pct": 95
+      },
+      {
+        "round": 26,
+        "index_pct": 96
+      },
+      {
+        "round": 27,
+        "index_pct": 94
+      },
+      {
+        "round": 28,
+        "index_pct": 93
+      }
+    ],
+    "107": [
+      {
+        "round": 1,
+        "index_pct": 95
+      },
+      {
+        "round": 6,
+        "index_pct": 98
+      },
+      {
+        "round": 7,
+        "index_pct": 99
+      },
+      {
+        "round": 8,
+        "index_pct": 100
+      },
+      {
+        "round": 9,
+        "index_pct": 95
+      },
+      {
+        "round": 14,
+        "index_pct": 93
+      },
+      {
+        "round": 16,
+        "index_pct": 92
+      },
+      {
+        "round": 18,
+        "index_pct": 93
+      },
+      {
+        "round": 20,
+        "index_pct": 95
+      },
+      {
+        "round": 22,
+        "index_pct": 98
+      },
+      {
+        "round": 23,
+        "index_pct": 100
+      },
+      {
+        "round": 24,
+        "index_pct": 98
+      },
+      {
+        "round": 25,
+        "index_pct": 95
+      },
+      {
+        "round": 26,
+        "index_pct": 96
+      },
+      {
+        "round": 27,
+        "index_pct": 94
+      }
+    ],
+    "108": [
+      {
+        "round": 1,
+        "index_pct": 100
+      },
+      {
+        "round": 8,
+        "index_pct": 95
+      },
+      {
+        "round": 9,
+        "index_pct": 96
+      },
+      {
+        "round": 10,
+        "index_pct": 97
+      },
+      {
+        "round": 11,
+        "index_pct": 95
+      },
+      {
+        "round": 12,
+        "index_pct": 100
+      },
+      {
+        "round": 13,
+        "index_pct": 96
+      },
+      {
+        "round": 14,
+        "index_pct": 95
+      },
+      {
+        "round": 16,
+        "index_pct": 93
+      },
+      {
+        "round": 19,
+        "index_pct": 89
+      },
+      {
+        "round": 21,
+        "index_pct": 90
+      },
+      {
+        "round": 23,
+        "index_pct": 91
+      },
+      {
+        "round": 25,
+        "index_pct": 93
+      },
+      {
+        "round": 27,
+        "index_pct": 95
+      },
+      {
+        "round": 29,
+        "index_pct": 89
+      },
+      {
+        "round": 31,
+        "index_pct": 85
+      }
+    ],
+    "109": [
+      {
+        "round": 1,
+        "index_pct": 88
+      },
+      {
+        "round": 8,
+        "index_pct": 89
+      },
+      {
+        "round": 9,
+        "index_pct": 91
+      },
+      {
+        "round": 10,
+        "index_pct": 92
+      },
+      {
+        "round": 11,
+        "index_pct": 95
+      },
+      {
+        "round": 12,
+        "index_pct": 97
+      },
+      {
+        "round": 13,
+        "index_pct": 100
+      },
+      {
+        "round": 14,
+        "index_pct": 100
+      },
+      {
+        "round": 16,
+        "index_pct": 98
+      },
+      {
+        "round": 19,
+        "index_pct": 97
+      },
+      {
+        "round": 21,
+        "index_pct": 95
+      },
+      {
+        "round": 23,
+        "index_pct": 93
+      },
+      {
+        "round": 25,
+        "index_pct": 89
+      },
+      {
+        "round": 27,
+        "index_pct": 89
+      },
+      {
+        "round": 29,
+        "index_pct": 90
+      },
+      {
+        "round": 31,
+        "index_pct": 85
+      }
+    ]
+  },
+  "logistics": {
+    "procurement": [
+      {
+        "id": 4,
+        "name": "飞机运输",
+        "base_price": 2000.0,
+        "insurance_rate_pct": 10.0,
+        "delay_months": 0
+      },
+      {
+        "id": 5,
+        "name": "公路运输",
+        "base_price": 1000.0,
+        "insurance_rate_pct": 3.0,
+        "delay_months": 1
+      },
+      {
+        "id": 6,
+        "name": "铁路运输",
+        "base_price": 500.0,
+        "insurance_rate_pct": 1.0,
+        "delay_months": 2
+      }
+    ],
+    "sales_delivery": [
+      {
+        "id": 1,
+        "name": "铁路快运",
+        "base_price": 800.0,
+        "insurance_rate_pct": 1.0,
+        "delay_months": 3
+      },
+      {
+        "id": 2,
+        "name": "公路快运",
+        "base_price": 2000.0,
+        "insurance_rate_pct": 3.0,
+        "delay_months": 2
+      },
+      {
+        "id": 3,
+        "name": "空运",
+        "base_price": 5000.0,
+        "insurance_rate_pct": 10.0,
+        "delay_months": 1
+      }
+    ],
+    "formula_note": "live_code: floor(base_price + order_value * insurance_rate_pct / 100)"
+  },
+  "employees": [
+    {
+      "id": "1",
+      "role_name": "销售人员",
+      "department": "销售部",
+      "hire_cost": 9000.0,
+      "monthly_wage": 6000.0,
+      "fire_penalty": 12000.0,
+      "arrive_delay_months": 1,
+      "hire_rule": "同岗位每月只能操作招聘1次（一次可招多人），次月到岗 (empDate < period 后计入可用人数)",
+      "fire_rule": "仅可辞退已到岗且空闲(state==0)员工，需足额现金支付赔偿金",
+      "occupation_rule": "接订单本身不长期锁人；市场开发派遣销售人员、订单谈判(1~5人)、报名投标(1人)占用空闲销售人数"
+    },
+    {
+      "id": "3",
+      "role_name": "研发人员",
+      "department": "研发部",
+      "hire_cost": 12000.0,
+      "monthly_wage": 8000.0,
+      "fire_penalty": 16000.0,
+      "arrive_delay_months": 1,
+      "hire_rule": "同岗位每月只能操作招聘1次（一次可招多人），次月到岗 (empDate < period 后计入可用人数)",
+      "fire_rule": "仅可辞退已到岗且空闲(state==0)员工，需足额现金支付赔偿金",
+      "occupation_rule": "每项研发/证书占用 costpeople 名研发人员(通常1~2人)；广告技术研发占用1名研发人员"
+    },
+    {
+      "id": "4",
+      "role_name": "电商专员",
+      "department": "电商部",
+      "hire_cost": 9000.0,
+      "monthly_wage": 6000.0,
+      "fire_penalty": 12000.0,
+      "arrive_delay_months": 1,
+      "hire_rule": "同岗位每月只能操作招聘1次（一次可招多人），次月到岗 (empDate < period 后计入可用人数)",
+      "fire_rule": "仅可辞退已到岗且空闲(state==0)员工，需足额现金支付赔偿金",
+      "occupation_rule": "电商热度和消差评每次占用1名电商专员"
+    },
+    {
+      "id": "5",
+      "role_name": "生产人员",
+      "department": "生产部",
+      "hire_cost": 6000.0,
+      "monthly_wage": 4000.0,
+      "fire_penalty": 8000.0,
+      "arrive_delay_months": 1,
+      "hire_rule": "同岗位每月只能操作招聘1次（一次可招多人），次月到岗 (empDate < period 后计入可用人数)",
+      "fire_rule": "仅可辞退已到岗且空闲(state==0)员工，需足额现金支付赔偿金",
+      "occupation_rule": "开启生产线时绑定 equipment.people 名生产人员(state!=0)，停产或拆卖后释放；建线/排产本身需在编或开机时占用"
+    }
+  ],
+  "development_tree": {
+    "101": {
+      "id": "101",
+      "name": "质量管理体系构建",
+      "kind": "资质证书",
+      "type_code": 2,
+      "rounds_needed": 3,
+      "cost_people_per_round": 2,
+      "cost_money_per_round": 13000.0,
+      "total_cost_money": 39000.0,
+      "prerequisite_ids": [],
+      "prerequisite_names": [],
+      "unlocks": {
+        "products": [],
+        "markets": [],
+        "ec_platforms": [],
+        "retail_areas": [],
+        "certificates": [
+          {
+            "id": "103",
+            "name": "质量管理认证体系（ISO9001）"
+          }
+        ]
+      }
+    },
+    "102": {
+      "id": "102",
+      "name": "质量管理体系认证",
+      "kind": "资质证书",
+      "type_code": 2,
+      "rounds_needed": 3,
+      "cost_people_per_round": 2,
+      "cost_money_per_round": 15000.0,
+      "total_cost_money": 45000.0,
+      "prerequisite_ids": [],
+      "prerequisite_names": [],
+      "unlocks": {
+        "products": [],
+        "markets": [],
+        "ec_platforms": [],
+        "retail_areas": [],
+        "certificates": [
+          {
+            "id": "103",
+            "name": "质量管理认证体系（ISO9001）"
+          }
+        ]
+      }
+    },
+    "103": {
+      "id": "103",
+      "name": "质量管理认证体系（ISO9001）",
+      "kind": "资质证书",
+      "type_code": 2,
+      "rounds_needed": 1,
+      "cost_people_per_round": 2,
+      "cost_money_per_round": 18000.0,
+      "total_cost_money": 18000.0,
+      "prerequisite_ids": [
+        "101",
+        "102"
+      ],
+      "prerequisite_names": [
+        "质量管理体系构建",
+        "质量管理体系认证"
+      ],
+      "unlocks": {
+        "products": [],
+        "markets": [
+          {
+            "id": "20005",
+            "name": "高端中枢代工市场"
+          }
+        ],
+        "ec_platforms": [
+          {
+            "id": "2",
+            "name": "优品购"
+          },
+          {
+            "id": "3",
+            "name": "SY商城"
+          }
+        ],
+        "retail_areas": [
+          {
+            "id": "1002",
+            "name": "上海店"
+          },
+          {
+            "id": "1003",
+            "name": "北京店"
+          },
+          {
+            "id": "1004",
+            "name": "武汉店"
+          }
+        ],
+        "certificates": []
+      }
+    },
+    "104": {
+      "id": "104",
+      "name": "环境管理体系构建",
+      "kind": "资质证书",
+      "type_code": 2,
+      "rounds_needed": 2,
+      "cost_people_per_round": 2,
+      "cost_money_per_round": 13000.0,
+      "total_cost_money": 26000.0,
+      "prerequisite_ids": [],
+      "prerequisite_names": [],
+      "unlocks": {
+        "products": [],
+        "markets": [],
+        "ec_platforms": [],
+        "retail_areas": [],
+        "certificates": [
+          {
+            "id": "106",
+            "name": "环境管理体系认证"
+          }
+        ]
+      }
+    },
+    "105": {
+      "id": "105",
+      "name": "环境管理体系实施",
+      "kind": "资质证书",
+      "type_code": 2,
+      "rounds_needed": 2,
+      "cost_people_per_round": 2,
+      "cost_money_per_round": 16000.0,
+      "total_cost_money": 32000.0,
+      "prerequisite_ids": [],
+      "prerequisite_names": [],
+      "unlocks": {
+        "products": [],
+        "markets": [],
+        "ec_platforms": [],
+        "retail_areas": [],
+        "certificates": [
+          {
+            "id": "106",
+            "name": "环境管理体系认证"
+          }
+        ]
+      }
+    },
+    "106": {
+      "id": "106",
+      "name": "环境管理体系认证",
+      "kind": "资质证书",
+      "type_code": 2,
+      "rounds_needed": 1,
+      "cost_people_per_round": 2,
+      "cost_money_per_round": 20000.0,
+      "total_cost_money": 20000.0,
+      "prerequisite_ids": [
+        "104",
+        "105"
+      ],
+      "prerequisite_names": [
+        "环境管理体系构建",
+        "环境管理体系实施"
+      ],
+      "unlocks": {
+        "products": [],
+        "markets": [
+          {
+            "id": "20004",
+            "name": "大型外壳加工市场"
+          },
+          {
+            "id": "20008",
+            "name": "精密加工市场"
+          }
+        ],
+        "ec_platforms": [
+          {
+            "id": "3",
+            "name": "SY商城"
+          }
+        ],
+        "retail_areas": [
+          {
+            "id": "1003",
+            "name": "北京店"
+          },
+          {
+            "id": "1005",
+            "name": "杭州店"
+          }
+        ],
+        "certificates": []
+      }
+    },
+    "107": {
+      "id": "107",
+      "name": "高新技术企业申请",
+      "kind": "资质证书",
+      "type_code": 2,
+      "rounds_needed": 4,
+      "cost_people_per_round": 2,
+      "cost_money_per_round": 14000.0,
+      "total_cost_money": 56000.0,
+      "prerequisite_ids": [],
+      "prerequisite_names": [],
+      "unlocks": {
+        "products": [],
+        "markets": [],
+        "ec_platforms": [],
+        "retail_areas": [],
+        "certificates": [
+          {
+            "id": "109",
+            "name": "高新技术企业"
+          }
+        ]
+      }
+    },
+    "108": {
+      "id": "108",
+      "name": "高新技术企业认证",
+      "kind": "资质证书",
+      "type_code": 2,
+      "rounds_needed": 4,
+      "cost_people_per_round": 2,
+      "cost_money_per_round": 11000.0,
+      "total_cost_money": 44000.0,
+      "prerequisite_ids": [],
+      "prerequisite_names": [],
+      "unlocks": {
+        "products": [],
+        "markets": [],
+        "ec_platforms": [],
+        "retail_areas": [],
+        "certificates": [
+          {
+            "id": "109",
+            "name": "高新技术企业"
+          }
+        ]
+      }
+    },
+    "109": {
+      "id": "109",
+      "name": "高新技术企业",
+      "kind": "资质证书",
+      "type_code": 2,
+      "rounds_needed": 1,
+      "cost_people_per_round": 2,
+      "cost_money_per_round": 18000.0,
+      "total_cost_money": 18000.0,
+      "prerequisite_ids": [
+        "107",
+        "108"
+      ],
+      "prerequisite_names": [
+        "高新技术企业申请",
+        "高新技术企业认证"
+      ],
+      "unlocks": {
+        "products": [],
+        "markets": [
+          {
+            "id": "20006",
+            "name": "高端机器人市场"
+          }
+        ],
+        "ec_platforms": [],
+        "retail_areas": [
+          {
+            "id": "1002",
+            "name": "上海店"
+          },
+          {
+            "id": "1003",
+            "name": "北京店"
+          }
+        ],
+        "certificates": []
+      }
+    },
+    "201": {
+      "id": "201",
+      "name": "自动寻路计算",
+      "kind": "生产技术",
+      "type_code": 1,
+      "rounds_needed": 1,
+      "cost_people_per_round": 1,
+      "cost_money_per_round": 5000.0,
+      "total_cost_money": 5000.0,
+      "prerequisite_ids": [],
+      "prerequisite_names": [],
+      "unlocks": {
+        "products": [
+          {
+            "id": "203",
+            "name": "清扫中枢"
+          },
+          {
+            "id": "204",
+            "name": "娱乐中枢"
+          },
+          {
+            "id": "205",
+            "name": "服务中枢"
+          }
+        ],
+        "markets": [],
+        "ec_platforms": [],
+        "retail_areas": [],
+        "certificates": []
+      }
+    },
+    "202": {
+      "id": "202",
+      "name": "循环清扫功能",
+      "kind": "生产技术",
+      "type_code": 1,
+      "rounds_needed": 1,
+      "cost_people_per_round": 1,
+      "cost_money_per_round": 5000.0,
+      "total_cost_money": 5000.0,
+      "prerequisite_ids": [],
+      "prerequisite_names": [],
+      "unlocks": {
+        "products": [
+          {
+            "id": "203",
+            "name": "清扫中枢"
+          }
+        ],
+        "markets": [],
+        "ec_platforms": [],
+        "retail_areas": [],
+        "certificates": []
+      }
+    },
+    "203": {
+      "id": "203",
+      "name": "影音解码播放功能",
+      "kind": "生产技术",
+      "type_code": 1,
+      "rounds_needed": 1,
+      "cost_people_per_round": 1,
+      "cost_money_per_round": 8000.0,
+      "total_cost_money": 8000.0,
+      "prerequisite_ids": [],
+      "prerequisite_names": [],
+      "unlocks": {
+        "products": [
+          {
+            "id": "204",
+            "name": "娱乐中枢"
+          }
+        ],
+        "markets": [],
+        "ec_platforms": [],
+        "retail_areas": [],
+        "certificates": []
+      }
+    },
+    "204": {
+      "id": "204",
+      "name": "无线感应技术",
+      "kind": "生产技术",
+      "type_code": 1,
+      "rounds_needed": 1,
+      "cost_people_per_round": 1,
+      "cost_money_per_round": 8000.0,
+      "total_cost_money": 8000.0,
+      "prerequisite_ids": [],
+      "prerequisite_names": [],
+      "unlocks": {
+        "products": [
+          {
+            "id": "205",
+            "name": "服务中枢"
+          }
+        ],
+        "markets": [],
+        "ec_platforms": [],
+        "retail_areas": [],
+        "certificates": []
+      }
+    },
+    "205": {
+      "id": "205",
+      "name": "大数据处理技术",
+      "kind": "生产技术",
+      "type_code": 1,
+      "rounds_needed": 2,
+      "cost_people_per_round": 1,
+      "cost_money_per_round": 10000.0,
+      "total_cost_money": 20000.0,
+      "prerequisite_ids": [],
+      "prerequisite_names": [],
+      "unlocks": {
+        "products": [
+          {
+            "id": "205",
+            "name": "服务中枢"
+          }
+        ],
+        "markets": [],
+        "ec_platforms": [],
+        "retail_areas": [],
+        "certificates": []
+      }
+    },
+    "206": {
+      "id": "206",
+      "name": "初级成品组装",
+      "kind": "生产技术",
+      "type_code": 1,
+      "rounds_needed": 2,
+      "cost_people_per_round": 1,
+      "cost_money_per_round": 10000.0,
+      "total_cost_money": 20000.0,
+      "prerequisite_ids": [],
+      "prerequisite_names": [],
+      "unlocks": {
+        "products": [
+          {
+            "id": "301",
+            "name": "清扫机器人"
+          },
+          {
+            "id": "302",
+            "name": "娱乐机器人"
+          },
+          {
+            "id": "303",
+            "name": "服务机器人"
+          }
+        ],
+        "markets": [],
+        "ec_platforms": [],
+        "retail_areas": [],
+        "certificates": []
+      }
+    },
+    "207": {
+      "id": "207",
+      "name": "电源适配技术",
+      "kind": "生产技术",
+      "type_code": 1,
+      "rounds_needed": 2,
+      "cost_people_per_round": 1,
+      "cost_money_per_round": 10000.0,
+      "total_cost_money": 20000.0,
+      "prerequisite_ids": [],
+      "prerequisite_names": [],
+      "unlocks": {
+        "products": [
+          {
+            "id": "301",
+            "name": "清扫机器人"
+          },
+          {
+            "id": "302",
+            "name": "娱乐机器人"
+          },
+          {
+            "id": "303",
+            "name": "服务机器人"
+          }
+        ],
+        "markets": [],
+        "ec_platforms": [],
+        "retail_areas": [],
+        "certificates": []
+      }
+    },
+    "208": {
+      "id": "208",
+      "name": "特殊成品组装",
+      "kind": "生产技术",
+      "type_code": 1,
+      "rounds_needed": 2,
+      "cost_people_per_round": 2,
+      "cost_money_per_round": 18000.0,
+      "total_cost_money": 36000.0,
+      "prerequisite_ids": [],
+      "prerequisite_names": [],
+      "unlocks": {
+        "products": [
+          {
+            "id": "302",
+            "name": "娱乐机器人"
+          },
+          {
+            "id": "303",
+            "name": "服务机器人"
+          }
+        ],
+        "markets": [],
+        "ec_platforms": [],
+        "retail_areas": [],
+        "certificates": []
+      }
+    },
+    "209": {
+      "id": "209",
+      "name": "高能电源技术",
+      "kind": "生产技术",
+      "type_code": 1,
+      "rounds_needed": 2,
+      "cost_people_per_round": 2,
+      "cost_money_per_round": 18000.0,
+      "total_cost_money": 36000.0,
+      "prerequisite_ids": [],
+      "prerequisite_names": [],
+      "unlocks": {
+        "products": [
+          {
+            "id": "303",
+            "name": "服务机器人"
+          }
+        ],
+        "markets": [],
+        "ec_platforms": [],
+        "retail_areas": [],
+        "certificates": []
+      }
+    }
+  },
+  "advertising": {
+    "rd_ad_design": [
+      {
+        "id": "1",
+        "name": "大客户广告设计",
+        "startlv": "0",
+        "endlv": "20",
+        "costpeople": "1",
+        "costmoney": "10000.0",
+        "describe": "广告设计是广告的主题、创意、语言文字、形象、衬托等五个要素构成的组合安排。广告设计的最终目的就是通过广告来达到吸引眼球的目的。"
+      },
+      {
+        "id": "2",
+        "name": "门店广告设计",
+        "startlv": "0",
+        "endlv": "20",
+        "costpeople": "1",
+        "costmoney": "10000.0",
+        "describe": "广告设计是广告的主题、创意、语言文字、形象、衬托等五个要素构成的组合安排。广告设计的最终目的就是通过广告来达到吸引眼球的目的。"
+      },
+      {
+        "id": "3",
+        "name": "电商广告设计",
+        "startlv": "0",
+        "endlv": "20",
+        "costpeople": "1",
+        "costmoney": "10000.0",
+        "describe": "广告设计是广告的主题、创意、语言文字、形象、衬托等五个要素构成的组合安排。广告设计的最终目的就是通过广告来达到吸引眼球的目的。"
+      }
+    ],
+    "market_ad_contracts": [
+      {
+        "id": "1001",
+        "name": "电台宣传",
+        "plans": [
+          {
+            "months": 3,
+            "monthly_cost": 6000.0,
+            "total_cost": 18000.0
+          },
+          {
+            "months": 6,
+            "monthly_cost": 5600.0,
+            "total_cost": 33600.0
+          },
+          {
+            "months": 12,
+            "monthly_cost": 5000.0,
+            "total_cost": 60000.0
+          }
+        ],
+        "effects": [
+          {
+            "buff_id": "1",
+            "name": "订单交付声誉加成",
+            "range": "5-10",
+            "raw_value": "45"
+          },
+          {
+            "buff_id": "3",
+            "name": "订单违约声誉抵扣",
+            "range": "5-10",
+            "raw_value": "05"
+          }
+        ],
+        "rule": "仅可对已开发完成(marketState==3)的市场投放广告，投放后次月生效，中途毁约需付违约金"
+      },
+      {
+        "id": "1002",
+        "name": "纸媒广告",
+        "plans": [
+          {
+            "months": 3,
+            "monthly_cost": 7400.0,
+            "total_cost": 22200.0
+          },
+          {
+            "months": 6,
+            "monthly_cost": 7000.0,
+            "total_cost": 42000.0
+          },
+          {
+            "months": 12,
+            "monthly_cost": 6500.0,
+            "total_cost": 78000.0
+          }
+        ],
+        "effects": [
+          {
+            "buff_id": "2",
+            "name": "公司声誉直接加成",
+            "range": "5-10",
+            "raw_value": "25"
+          },
+          {
+            "buff_id": "5",
+            "name": "周期订单数量加成",
+            "range": "1-2",
+            "raw_value": "01"
+          }
+        ],
+        "rule": "仅可对已开发完成(marketState==3)的市场投放广告，投放后次月生效，中途毁约需付违约金"
+      },
+      {
+        "id": "1003",
+        "name": "电视广告",
+        "plans": [
+          {
+            "months": 3,
+            "monthly_cost": 9300.0,
+            "total_cost": 27900.0
+          },
+          {
+            "months": 6,
+            "monthly_cost": 8700.0,
+            "total_cost": 52200.0
+          },
+          {
+            "months": 12,
+            "monthly_cost": 8000.0,
+            "total_cost": 96000.0
+          }
+        ],
+        "effects": [
+          {
+            "buff_id": "1",
+            "name": "订单交付声誉加成",
+            "range": "5-10",
+            "raw_value": "35"
+          },
+          {
+            "buff_id": "2",
+            "name": "公司声誉直接加成",
+            "range": "5-10",
+            "raw_value": "25"
+          },
+          {
+            "buff_id": "4",
+            "name": "订单谈判成功率加成",
+            "range": "1500-2000",
+            "raw_value": "601500"
+          }
+        ],
+        "rule": "仅可对已开发完成(marketState==3)的市场投放广告，投放后次月生效，中途毁约需付违约金"
+      },
+      {
+        "id": "1004",
+        "name": "网络推广",
+        "plans": [
+          {
+            "months": 3,
+            "monthly_cost": 11300.0,
+            "total_cost": 33900.0
+          },
+          {
+            "months": 6,
+            "monthly_cost": 10700.0,
+            "total_cost": 64200.0
+          },
+          {
+            "months": 12,
+            "monthly_cost": 10000.0,
+            "total_cost": 120000.0
+          }
+        ],
+        "effects": [
+          {
+            "buff_id": "2",
+            "name": "公司声誉直接加成",
+            "range": "5-10",
+            "raw_value": "15"
+          },
+          {
+            "buff_id": "4",
+            "name": "订单谈判成功率加成",
+            "range": "1500-2000",
+            "raw_value": "4491500"
+          },
+          {
+            "buff_id": "5",
+            "name": "周期订单数量加成",
+            "range": "1-2",
+            "raw_value": "01"
+          }
+        ],
+        "rule": "仅可对已开发完成(marketState==3)的市场投放广告，投放后次月生效，中途毁约需付违约金"
+      }
+    ]
+  },
+  "loans_and_finance": {
+    "max_total_principal": 500000,
+    "max_loan_formula": "500000 + unexpected_bonus - sum(unreturned_non_rescue_principal)",
+    "bankruptcy_rule": "资金 <= 0 即破产或触发资金链断裂",
+    "tax_rules": {
+      "turnover_tax_rate": 0.03,
+      "turnover_tax_note": "收到订单首付/交付款/尾款等销售收款时按 3% 缴纳流转税",
+      "income_tax_rate": 0.25,
+      "income_tax_note": "季度结算应纳总税额 = max(0, (历史总收入 - 历史总支出) * 0.25) - 已缴季度税总和"
+    },
+    "loan_types": [
+      {
+        "type_id": 1,
+        "name": "创业贷款",
+        "monthly_rate": 0.01,
+        "max_months": 15,
+        "open_condition": "仅前 2 个月 (period <= 2) 可申请",
+        "counts_toward_cap": true
+      },
+      {
+        "type_id": 2,
+        "name": "商业贷款",
+        "monthly_rate": 0.02,
+        "max_months": 8,
+        "open_condition": "仅每年 3 月和 9 月 (period % 12 in {3, 9}) 可申请",
+        "counts_toward_cap": true
+      },
+      {
+        "type_id": 3,
+        "name": "临时贷款",
+        "monthly_rate": 0.03,
+        "max_months": 4,
+        "open_condition": "任意回合可申请（未超出 50 万总额上限时）",
+        "counts_toward_cap": true
+      },
+      {
+        "type_id": 4,
+        "name": "救助贷款",
+        "monthly_rate": null,
+        "open_condition": "仅对抗模式 (COMPETE) 且公司现金 < 25,000 时可申请，不占普通贷款额度上限",
+        "counts_toward_cap": false
+      }
+    ]
+  },
+  "negotiation_and_tender": {
+    "order_negotiation": {
+      "strategies": [
+        {
+          "id": "101",
+          "name": "交货期策略",
+          "effect_code": "1_2|2_1|3_-5|4_0|5_1",
+          "des": "追求订单较长的交货周期，但订单利润会降低"
+        },
+        {
+          "id": "102",
+          "name": "声誉策略",
+          "effect_code": "1_2|2_1|3_0|4_1|5_0",
+          "des": "追求有客户的长久关系，维持长久良好的合作关系将有利于公司的长远利益"
+        },
+        {
+          "id": "103",
+          "name": "数量策略",
+          "effect_code": "1_2|2_1.3|3_-3|4_0|5_0",
+          "des": "追求单个订单的规模，规模决定着效率"
+        },
+        {
+          "id": "104",
+          "name": "价格策略",
+          "effect_code": "1_2|2_0.98|3_3|4_0|5_0",
+          "des": "追求更高的订单价格，更高的价格意味着更高的利润"
+        }
+      ],
+      "salespeople_required_by_order_value": [
+        {
+          "max_value": 200000,
+          "salespeople": 1
+        },
+        {
+          "max_value": 500000,
+          "salespeople": 2
+        },
+        {
+          "max_value": 1000000,
+          "salespeople": 3
+        },
+        {
+          "max_value": 2000000,
+          "salespeople": 4
+        },
+        {
+          "over_value": 2000000,
+          "salespeople": 5
+        }
+      ],
+      "confidence_tiers": [
+        {
+          "tier": 1,
+          "name": "谨慎提议",
+          "base_success_pct": 80,
+          "effects": "价格+5% / 交期+1月 / 首付+10%尾款-10%"
+        },
+        {
+          "tier": 2,
+          "name": "正常协商",
+          "base_success_pct": 50,
+          "effects": "更高幅度加成（成功率中）"
+        },
+        {
+          "tier": 3,
+          "name": "大胆要求",
+          "base_success_pct": 20,
+          "effects": "最高幅度加成（成功率低）"
+        }
+      ],
+      "success_rate_formula": "base_rate + clamp((公司市场声誉 - 订单门槛)/2000, 0, 50) + clamp(广告加成/200, 0, 50) + 市场份额/2"
+    },
+    "tender": {
+      "apply_salespeople_cost": 1,
+      "bid_conditions": [
+        {
+          "money_range_wan": "0-50",
+          "min_cash": 200000.0,
+          "min_glory": 20,
+          "min_company_level": 1,
+          "certificate_id": "",
+          "certificate_name": "",
+          "max_period_months": 4
+        },
+        {
+          "money_range_wan": "51-80",
+          "min_cash": 500000.0,
+          "min_glory": 100,
+          "min_company_level": 2,
+          "certificate_id": "",
+          "certificate_name": "",
+          "max_period_months": 4
+        },
+        {
+          "money_range_wan": "81-150",
+          "min_cash": 800000.0,
+          "min_glory": 150,
+          "min_company_level": 3,
+          "certificate_id": "",
+          "certificate_name": "",
+          "max_period_months": 4
+        }
+      ],
+      "score_100_formula": {
+        "time_score": "30 - max(0, 投标工期 - 1) * 5 (满30分，工期1个月满分)",
+        "price_score": "30 - floor(max(0, (报价 - 参考基价)/参考基价*100/2)) * 2 (低于基价满分)",
+        "credit_score": "15",
+        "ontime_delivery_score": "15 * 历史准时完成单数 / (完成+违约单数)"
+      },
+      "schedule_by_market": [
+        {
+          "bidclient_id": "50001",
+          "name": "开华集团",
+          "market_id": "20001",
+          "open_months": [
+            1,
+            3,
+            5,
+            7,
+            9,
+            11
+          ],
+          "cycle": 4
+        },
+        {
+          "bidclient_id": "50002",
+          "name": "兴钟电子",
+          "market_id": "20002",
+          "open_months": [
+            2,
+            4,
+            6,
+            8,
+            10,
+            12
+          ],
+          "cycle": 4
+        },
+        {
+          "bidclient_id": "50003",
+          "name": "长天科技",
+          "market_id": "20003",
+          "open_months": [
+            5,
+            7,
+            9,
+            11,
+            12
+          ],
+          "cycle": 4
+        },
+        {
+          "bidclient_id": "50004",
+          "name": "通信电子",
+          "market_id": "20004",
+          "open_months": [
+            2,
+            4,
+            6,
+            8,
+            10,
+            12
+          ],
+          "cycle": 4
+        },
+        {
+          "bidclient_id": "50005",
+          "name": "昌运有限公司",
+          "market_id": "20005",
+          "open_months": [
+            1,
+            3,
+            5,
+            7,
+            9,
+            11
+          ],
+          "cycle": 4
+        },
+        {
+          "bidclient_id": "50006",
+          "name": "万邦电子",
+          "market_id": "20006",
+          "open_months": [
+            2,
+            4,
+            6,
+            8,
+            10,
+            12
+          ],
+          "cycle": 4
+        }
+      ]
+    }
+  },
+  "builtin_ai": {
+    "execution_order_notes": "AIModeUtil.onTimer_STEP 按玩家在流程配置勾选并排序的 execution_list 依次执行每步（每步间隔最长约 5s 等服务端返回），典型默认顺序：财务贷款(2) → 门店(6) → 研发(1) → 市场(10) → 电商(7) → 战略/大客户(5) → 仓库(4) → 生产(9) → 采购(8) → 代工(3)。",
+    "ai_modules_raw": [
+      {
+        "module_id": "101",
+        "type": "1",
+        "name": "接单数量预测",
+        "cost": 0,
+        "desc": "预测市场当月可接订单数量（参考数据）。开启后将在订单界面显示预测内容与数据。"
+      },
+      {
+        "module_id": "102",
+        "type": "1",
+        "name": "订单成本预测",
+        "cost": 0,
+        "desc": "针对市场谈判订单，对订单商品的成本进行预测（参考数据）。 预测公式：订单商品数量 x 商品预计成本"
+      },
+      {
+        "module_id": "103",
+        "type": "1",
+        "name": "预交货物提醒",
+        "cost": 200,
+        "desc": "针对本回合、下回合的待交需求订单进行商品与数量的预测与提醒。 （基于市场、生产、库存的协同结果）"
+      },
+      {
+        "module_id": "104",
+        "type": "1",
+        "name": "借贷还款提醒",
+        "cost": 99,
+        "desc": "针对已申请贷款事项进行预计还款时间与金额的提醒。"
+      },
+      {
+        "module_id": "105",
+        "type": "1",
+        "name": "产线异常提醒",
+        "cost": 0,
+        "desc": "针对产线存在空闲，无生产物料、生产人员的情况，进行异常提醒。"
+      },
+      {
+        "module_id": "106",
+        "type": "1",
+        "name": "人员空闲提醒",
+        "cost": 0,
+        "desc": "针对人员存在空闲的情况进行提醒。"
+      },
+      {
+        "module_id": "107",
+        "type": "1",
+        "name": "出入库提醒",
+        "cost": 0,
+        "desc": "针对仓库当月的出入库情况进行处理提醒。"
+      },
+      {
+        "module_id": "108",
+        "type": "1",
+        "name": "待收尾款预测",
+        "cost": 99,
+        "desc": "针对已交付订单，进行尾款收取时间与金额的预测。"
+      },
+      {
+        "module_id": "109",
+        "type": "1",
+        "name": "产品可接数量预测",
+        "cost": 99,
+        "desc": "预测当月不同工期下可产商品的可接数量（参考数据）。"
+      },
+      {
+        "module_id": "110",
+        "type": "2",
+        "name": "公司升级",
+        "cost": 0,
+        "desc": ""
+      },
+      {
+        "module_id": "111",
+        "type": "2",
+        "name": "生产线搭建",
+        "cost": 0,
+        "desc": ""
+      },
+      {
+        "module_id": "112",
+        "type": "2",
+        "name": "人员管理",
+        "cost": 0,
+        "desc": ""
+      },
+      {
+        "module_id": "113",
+        "type": "3",
+        "name": "市场与广告",
+        "cost": 0,
+        "desc": ""
+      },
+      {
+        "module_id": "114",
+        "type": "3",
+        "name": "订单筛选",
+        "cost": 0,
+        "desc": ""
+      },
+      {
+        "module_id": "115",
+        "type": "3",
+        "name": "交货方式",
+        "cost": 0,
+        "desc": ""
+      }
+    ],
+    "module_behaviors": {
+      "财务贷款(2)": "开局创业贷(-1, first_time) + 低于现金阈值触发固定临时贷；不会自动利用3/9月低息商业贷，不做未来现金流前瞻。",
+      "仓库(4)": "按设定顺序(推荐: 生产->采购->代工)和规则自动入库(仅当 item_nums <= 剩余库容 且 cur_period >= 到货period)；出库优先满足生产发料或销售交付，可配置缺料时紧急高价补购。",
+      "生产(9)": "检查空闲生产线 state==2 时若空闲生产人>=equip.people 则自动开启生产；按设定排队排产与发料；但不能基于12/24轮最优毛利自动换线扩产。",
+      "采购(8)": "AiLogicShopBuy 根据物料缺口下单，但对季节性特价供应商(AF 3/9月、南洋 1/4/7/10月)与跨期铁路囤货套利极度死板。",
+      "市场(10)/大客户(5)": "仅按静态过滤阈值(单价/利润/本月交期开关)顺序接单、固定送货方式出库；无法联合产能约束做全局订单组合优化。"
+    }
+  },
+  "operation_loops": [
+    {
+      "name": "原料采购与入库闭环",
+      "steps": [
+        "1. 检查公司现金与仓库剩余库容(当前库容上限 - 已占库存)",
+        "2. 选择供应商(注意 AF 仅3/9月、南洋仅1/4/7/10月)及运输方式(飞机当月到、公路1月、铁路2月)",
+        "3. 下单付款；非空运订单在对应延迟回合到达「待入库」",
+        "4. 到货回合点「仓库管理员 → 前往入库 → 一键入库 + 确定」(整单入库，不能拆单！)"
+      ]
+    },
+    {
+      "name": "建线与生产发料全闭环",
+      "steps": [
+        "1. 若车间 state==-1，先升级公司解锁新车间(2级4万/20万现金等)",
+        "2. 空置车间(state==0)购买搭建产线(耗时1个月，次月变为可用)",
+        "3. 产品若非 201/202，需先由研发人员完成对应技术(goods.required_skill_ids)",
+        "4. 生产经理 → 制定生产任务及计划 → 必须绑定实际产线(生产线1/2...)而非「自定义生产线」→ 保存",
+        "5. 生产经理 → 前往生产线：确保已聘够次月到岗的生产人员并点「开始生产」(state 2->3)",
+        "6. 勾选任务点「发送物料申请」 → 点「仓库管理员 → 前往出库 → 领用」放行物料",
+        "7. 下回合(生产周期1月)产物进入「待入库」 → 点「仓库管理员 → 前往入库 → 一键入库」后才可用"
+      ]
+    },
+    {
+      "name": "市场开发、接单与交付收款闭环",
+      "steps": [
+        "1. 检查市场前提：前置证书 + 空闲销售人员 + 开发经费 + 前序市场(index>=2需前一个已开发)",
+        "2. 点「开发市场」等待 develop_rounds 个回合完成(marketState==3) → 下回合起刷新订单",
+        "3. 接单前可派销售员谈判(提升价格5%/延长交期1月/提高首付比例)；接单立即收首付款并扣3%流转税",
+        "4. 成品入库后：市场经理 → 订单 → 交付 → 选择送货方式(空运1月/公路2月/铁路3月收尾款)发送出库请求",
+        "5. 必须再点「仓库管理员 → 前往出库 → 交货确认」(扣除运费=基础费+货值×险率)才完成交付并收中期款",
+        "6. 等待送货延迟月数后自动结算尾款(注意12/24轮收官前尾款能否落袋)"
+      ]
+    },
+    {
+      "name": "人员聘请与辞退闭环",
+      "steps": [
+        "1. 检查在编总人数 + 在途待到岗人数 < 当前公司等级 max_staff",
+        "2. 同一种岗位每月只能点一次招聘（一次可填多人），扣猎头费，下回合初到岗(empDate < period 后可用)",
+        "3. 产线开工/研发/市场开发会占用员工为忙碌(state!=0)；只有空闲员工(state==0)可参与新任务或被辞退"
+      ]
+    }
+  ]
+}

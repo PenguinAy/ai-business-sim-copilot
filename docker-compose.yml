@@ -1,0 +1,19 @@
+services:
+  ai-teammate:
+    build: .
+    container_name: ai-teammate-web
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8765}:8000"
+    env_file:
+      - .env
+    environment:
+      - DEPLOY_MODE=cloud
+      - HOST=0.0.0.0
+      - PORT=8000
+      - ALLOW_ORIGINS=${ALLOW_ORIGINS:-*}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
