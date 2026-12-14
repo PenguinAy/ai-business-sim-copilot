@@ -159,7 +159,7 @@ V3_STATE: Dict[str, Any] = {
     "source_label": "在线演示场景 · 第 1 个月标准开局",
     "total_rounds": 12,
     "risk_style": "balanced",
-    "selected_strategy": "hub_leverage",
+    "selected_strategy": "shell_steady",
     "global_state": make_preset_state("r1_standard"),
     "sim_comparison": None,
     "turn_plan": None,

@@ -677,10 +677,12 @@ def plan_procurement(
     state: Dict[str, Any],
     strategy_id: str = "shell_steady",
     total_rounds: int = 12,
+    max_budget: Optional[float] = None,
+    austerity_mode: bool = False,
 ) -> Dict[str, Any]:
     """
-    Compute exact kit-balanced material procurement recommendations for all
-    active/building lines whose target market is open or <= 1 round from opening.
+    Compute exact kit-balanced material procurement recommendations under
+    a strict 2-month burn safety floor and demand-driven (以销定产) limits.
     """
     db = load_rules_db()
     comp = state.get("company", {})
@@ -693,22 +695,59 @@ def plan_procurement(
     bp = _target_plan_for_strategy(strategy_id, total_rounds)
 
     next_burn, burn_detail = _project_next_burn(state, db)
-    safe_budget = max(0.0, cash - next_burn - 20000.0)
+    monthly_op_burn = float(burn_detail.get("monthly_operating_burn", 0.0) or 0.0)
+    loan_due_res = float(burn_detail.get("loan_due_reserve", 0.0) or 0.0)
+    rem_rounds = total_rounds - period
+    if rem_rounds <= 1:
+        safety_floor = monthly_op_burn + loan_due_res
+    else:
+        safety_floor = max(monthly_op_burn * 2.0, 60000.0 if period == 1 else 50000.0) + loan_due_res
 
-    # Identify active or under-construction lines in workshops
-    line_plans: List[Dict[str, Any]] = []
+    safe_budget = max(0.0, cash - safety_floor)
+    budget_left = safe_budget if max_budget is None else max(0.0, min(safe_budget, float(max_budget)))
+
     if period > total_rounds - 1:
-        return {"budget_safe": round(safe_budget, 0), "burn_detail": burn_detail, "wh_free_projected": wh_free, "items": [], "orders": [], "total_cost": 0.0}
+        return {
+            "budget_safe": round(safe_budget, 0),
+            "safety_floor": round(safety_floor, 0),
+            "burn_detail": burn_detail,
+            "wh_free_projected": wh_free,
+            "items": [],
+            "orders": [],
+            "total_cost": 0.0,
+        }
+
+    # Aggregate real order demand per finished/semi-finished goods_id
+    active_need_by_gid: Dict[str, int] = {}
+    takeable_need_by_gid: Dict[str, int] = {}
+    for o in list(state.get("orders", [])) + list(state.get("tenders", [])):
+        ost = int(o.get("state", 0) or 0)
+        if ost not in (0, 1):
+            continue
+        mid_o = str(o.get("market_id", ""))
+        mkt_ok_o = bool(o.get("is_tender")) or int(markets.get(mid_o, {}).get("state", 0) or 0) == 3
+        for it in (o.get("items") or []):
+            gid_o = str(it.get("goods_id") or it.get("id") or "")
+            qty_o = int(it.get("qty") or it.get("num") or 0)
+            if not gid_o or qty_o <= 0:
+                continue
+            covered = int(inv.get(gid_o, {}).get("store", 0) or 0) + int(inv.get(gid_o, {}).get("in_product", 0) or 0)
+            unmet = max(0, qty_o - covered)
+            if ost == 1:
+                active_need_by_gid[gid_o] = active_need_by_gid.get(gid_o, 0) + unmet
+            elif ost == 0 and mkt_ok_o:
+                takeable_need_by_gid[gid_o] = max(takeable_need_by_gid.get(gid_o, 0), qty_o)
 
     workshops = state.get("workshops", [])
-    budget_left = safe_budget
     wh_left = max(0, wh_free - sum(int(inv.get(g, {}).get("on_route", 0) or 0) + int(inv.get(g, {}).get("on_next_route", 0) or 0) for g in inv))
     procurement_orders: List[Dict[str, Any]] = []
     total_cost = 0.0
+    runway_m = float(burn_detail.get("runway_months", 0.0) or 0.0)
 
     for idx, w in enumerate(workshops):
         eid = w.get("equipment_id")
-        if not eid or w.get("state") not in (1, 2, 3):
+        w_st = int(w.get("state", -1) or -1)
+        if not eid or w_st not in (1, 2, 3):
             continue
         pref_gid = bp["products_by_slot"][min(idx, len(bp["products_by_slot"]) - 1)]
         eq = db["equipment"].get(str(eid), {})
@@ -740,9 +779,34 @@ def plan_procurement(
             // max(1, int(m["qty_per_unit"]))
             for m in mats
         )
-        use_rail = bp["use_rail"] and (total_rounds - period) >= 4 and kits_ready >= int(cap * 0.5)
-        horizon_kits = int(cap * (2 if use_rail else 1))
-        need_kits = max(0, horizon_kits - kits_ready)
+        in_prod_out = int(inv.get(gid_out, {}).get("in_product", 0) or 0)
+        line_already_running = (w_st == 3 and in_prod_out > 0) or (kits_ready >= int(cap * 0.35))
+        active_need_qty = active_need_by_gid.get(gid_out, 0)
+        takeable_qty = takeable_need_by_gid.get(gid_out, 0)
+
+        # Demand-driven (以销定产): don't hoard full capacity when line already running & zero active orders
+        if line_already_running and active_need_qty == 0:
+            if austerity_mode or moy not in (3, 9) or runway_m < 4.0:
+                continue
+
+        use_rail = (
+            bp["use_rail"]
+            and (total_rounds - period) >= 4
+            and kits_ready >= int(cap * 0.5)
+            and (not austerity_mode)
+            and runway_m >= 4.0
+        )
+        if active_need_qty > 0:
+            target_horizon = min(max(active_need_qty, int(cap * 0.6)), int(cap * (1.5 if use_rail else 1.0)))
+        elif austerity_mode or (not mkt_open):
+            # Minimal startup kits to avoid fixed-cost idle waste without burning cash reserve
+            target_horizon = min(int(cap * 0.6), max(takeable_qty, int(cap * 0.5)))
+        elif takeable_qty > 0:
+            target_horizon = min(cap, max(int(cap * 0.6), takeable_qty))
+        else:
+            target_horizon = cap if moy in (3, 9) and runway_m >= 4.0 else int(cap * 0.6)
+
+        need_kits = max(0, target_horizon - kits_ready)
         if need_kits <= 0:
             continue
 
@@ -791,6 +855,7 @@ def plan_procurement(
 
     return {
         "budget_safe": round(safe_budget, 0),
+        "safety_floor": round(safety_floor, 0),
         "burn_detail": burn_detail,
         "wh_free_projected": wh_left,
         "total_cost": round(total_cost, 0),
@@ -1018,7 +1083,9 @@ def build_turn_plan(
     total_rounds: int = 12,
 ) -> Dict[str, Any]:
     """
-    Generate 3-6 prioritized, prerequisite-checked tactical action cards for the current round.
+    Generate prioritized, prerequisite-checked tactical action cards strictly bounded
+    by a real-cash waterfall (never pre-counting unborrowed loans), with revenue-first
+    and active austerity cost-cutting rules.
     """
     if strategy_id not in STRATEGY_CATALOG or strategy_id == "baseline_builtin_ai":
         strategy_id = "shell_steady"
@@ -1033,13 +1100,36 @@ def build_turn_plan(
 
     diag = diagnose_global_state(state)
     live_orders = evaluate_live_orders(state, total_rounds=total_rounds)
-    proc_plan = plan_procurement(state, strategy_id=strategy_id, total_rounds=total_rounds)
     next_burn, burn_detail = _project_next_burn(state, db)
     status_monitor = build_status_monitor(state, db, burn_detail, live_orders)
     wh_mon = status_monitor["warehouse"]
 
+    monthly_op_burn = float(burn_detail.get("monthly_operating_burn", 0.0) or 0.0)
+    loan_due_res = float(burn_detail.get("loan_due_reserve", 0.0) or 0.0)
+    runway_months = float(burn_detail.get("runway_months", 0.0) or 0.0)
+    safety_floor = (
+        (monthly_op_burn + loan_due_res)
+        if rem <= 1
+        else (max(monthly_op_burn * 2.0, 60000.0 if period == 1 else 50000.0) + loan_due_res)
+    )
+    real_disposable_cash = max(0.0, cash - safety_floor)
+    active_cnt = int((status_monitor.get("orders") or {}).get("active_count", 0) or 0)
+    completed_cnt = int((status_monitor.get("orders") or {}).get("completed_count", 0) or 0)
+    austerity_mode = (runway_months < 3.5) or (cash < safety_floor * 1.2) or (period >= 2 and active_cnt == 0 and cash < 220000.0)
+    zero_rev_freeze = (period >= 2 and active_cnt == 0 and completed_cnt == 0)
+
     actions: List[Dict[str, Any]] = []
-    projected_cash = cash
+    # Real cash waterfall: NEVER pre-credit unborrowed optional/strategy loans!
+    remaining_budget = real_disposable_cash
+    added_monthly_burn = 0.0
+
+    def _can_afford_with_burn(one_time_cost: float, extra_monthly: float = 0.0) -> Tuple[bool, str]:
+        if one_time_cost > remaining_budget + 1e-6:
+            return False, f"真实现金可支配余额仅 ¥{int(remaining_budget):,}（需保留2个月安全底线 ¥{int(safety_floor):,}）"
+        new_floor = safety_floor + (added_monthly_burn + extra_monthly) * (1.0 if rem <= 1 else 2.0)
+        if one_time_cost > max(0.0, cash - new_floor) - (real_disposable_cash - remaining_budget) + 1e-6 and extra_monthly > 0:
+            return False, f"计入新增固定月支出 +¥{int(extra_monthly):,}/月 后安全垫跌破 2 个月底线"
+        return True, ""
 
     def _add_card(
         priority: int,
@@ -1090,8 +1180,7 @@ def build_turn_plan(
             "details": details or [],
         })
 
-    # 1. Deliver ready stock orders (ONLY when finished goods are actually in warehouse store)
-    #    and separate inbound/production material issue (领用) into warehouse_ops.
+    # 1. Revenue First & Warehouse Ops (deliver ready orders first, then inbound/material issue)
     ready_orders = [o for o in live_orders if o.get("ready_to_deliver")]
     pending_deliv = wh_mon.get("pending_delivery_out") or []
     pending_in = wh_mon.get("pending_inbound") or []
@@ -1140,54 +1229,29 @@ def build_turn_plan(
             action_tier="must",
         )
 
-    # 2. Financing step (strategy loan OR Priority 0 anti-bankruptcy rescue loan)
+    # 1b. Revenue push if finished stock sits idle without matched active orders
+    fin_stock = wh_mon.get("finished_stock") or []
+    if fin_stock and (not ready_orders) and (not pending_deliv):
+        fin_desc = "、".join(f"{x['name']}×{x['qty']}" for x in fin_stock[:3])
+        _add_card(
+            priority=1,
+            category="revenue_push",
+            title=f"开源变现：清理现货成品库存（{fin_desc}）",
+            reason="仓库积压成品未变现会占压资金与库容；优先去市场承接匹配 B2B 订单，或调入淘淘网电商现货出清回血。",
+            cost=0.0,
+            prereq_ok=True,
+            rpa_skill="skill_scan_market",
+            rpa_params={},
+            guide_path="市场经理 → 订单/商业贸易（挑匹配成品订单） 或 淘淘网电商 → 调入成品上架变现",
+            action_tier="must",
+        )
+
+    # 2. Financing step (strictly separating survival P0 loan vs optional strategy loan; NEVER pre-credit optional loans!)
     used_loan = float(state.get("loans", {}).get("used_principal", 0.0) or 0.0)
     quota_left = float(state.get("loans", {}).get("remaining_quota", 0.0) or 0.0)
-    loan_card_added = False
-    if period <= 2 and bp["use_startup_loan"] > 0 and used_loan < bp["use_startup_loan"] and quota_left >= 100000:
-        want = min(quota_left, bp["use_startup_loan"] - used_loan)
-        chk = check_prerequisites(state, "loan", "1")
-        startup_must = cash < 250000
-        _add_card(
-            priority=1 if startup_must else 3,
-            category="loan",
-            title=f"申请创业免息优惠贷 ¥{int(want):,} (月息1%·15期)",
-            reason=f"路线「{STRATEGY_CATALOG[strategy_id]['name']}」前期扩产+研发需要低息本金；前两期可用。",
-            cost=-want,
-            prereq_ok=chk["allowed"],
-            missing=chk["missing"],
-            rpa_skill="skill_apply_loan",
-            rpa_params={"loan_type": "创业", "amount": int(want), "months": 15},
-            guide_path="财务贷款 / 财务经理 → 创业贷款（周期选15个月以上）",
-            details=[f"可用授信额度 ¥{int(quota_left):,}", "还款周期建议选 15 个月以上避免前期抽血"],
-            action_tier="must" if startup_must else "optional",
-            risk_warning="创业贷月息 1%（仅前 2 个月可申请），请选 15 个月以上期限避免中期集中还本抽血。",
-        )
-        if chk["allowed"]:
-            projected_cash += want
-            loan_card_added = True
-    elif moy in (3, 9) and bp["use_comm_loan"] > 0 and projected_cash < 180000 and quota_left >= 100000 and rem >= 4:
-        chk = check_prerequisites(state, "loan", "2")
-        want = min(quota_left, bp["use_comm_loan"])
-        _add_card(
-            priority=3,
-            category="loan",
-            title=f"把握{moy}月窗口申商业贷 ¥{int(want):,} (月息2%)",
-            reason="商业贷仅在 3 月 / 9 月开放申请，可用于补充高毛利产线流动资金。",
-            cost=-want,
-            prereq_ok=chk["allowed"],
-            missing=chk["missing"],
-            rpa_skill="skill_apply_loan",
-            rpa_params={"loan_type": "商业", "amount": int(want), "months": 8},
-            guide_path="财务贷款 / 财务经理 → 商业贷（3月/9月开放）",
-            action_tier="optional",
-            risk_warning="商业贷月息 2% 且周期较短（8 个月），若订单回款慢会放大资金压力，建议仅在明确扩产/囤料盈利时借入。",
-        )
-        if chk["allowed"]:
-            projected_cash += want
-            loan_card_added = True
+    emergency_loan_needed = cash < next_burn + 15000
 
-    if not loan_card_added and cash < next_burn + 15000 and quota_left >= 10000:
+    if emergency_loan_needed and quota_left >= 10000:
         em_type = "创业" if period <= 2 else ("商业" if moy in (3, 9) else "临时")
         em_term = {"创业": 15, "商业": 8, "临时": 4}[em_type]
         em_amt = min(quota_left, max(100000.0, math.ceil(max(0.0, next_burn * 2.5 - cash) / 10000.0) * 10000.0))
@@ -1208,80 +1272,81 @@ def build_turn_plan(
             action_tier="urgent",
             risk_warning="若不及时补充流动资金，下月固定支出与工资扣除后极易直接破产。",
         )
-        if chk_em["allowed"]:
-            projected_cash += em_amt
-            loan_card_added = True
+    elif period <= 2 and bp["use_startup_loan"] > 0 and used_loan < bp["use_startup_loan"] and quota_left >= 100000:
+        want = min(quota_left, bp["use_startup_loan"] - used_loan)
+        chk = check_prerequisites(state, "loan", "1")
+        _add_card(
+            priority=3,
+            category="loan",
+            title=f"可选融资：申请创业低息贷 ¥{int(want):,} (月息1%·15期)",
+            reason=f"路线「{STRATEGY_CATALOG[strategy_id]['name']}」前两期可锁定 1% 低息备用金；但本规划器不提前透支这笔未借资金，能靠回款自转则可不借。",
+            cost=-want,
+            prereq_ok=chk["allowed"],
+            missing=chk["missing"],
+            rpa_skill="skill_apply_loan",
+            rpa_params={"loan_type": "创业", "amount": int(want), "months": 15},
+            guide_path="财务贷款 / 财务经理 → 创业贷款（周期选15个月以上）",
+            details=[f"可用授信额度 ¥{int(quota_left):,}", "选做项：未实际借入前不计入可用花钱预算"],
+            action_tier="optional",
+            risk_warning="借款会增加月息负担与到期还本压力；建议优先通过交货回款与接单自造血，仅在确认投产净回报高于利息时再借。",
+        )
+    elif moy in (3, 9) and bp["use_comm_loan"] > 0 and cash < 180000 and quota_left >= 100000 and rem >= 4:
+        chk = check_prerequisites(state, "loan", "2")
+        want = min(quota_left, bp["use_comm_loan"])
+        _add_card(
+            priority=3,
+            category="loan",
+            title=f"可选融资：把握{moy}月窗口申商业贷 ¥{int(want):,} (月息2%)",
+            reason="商业贷仅在 3 月 / 9 月开放，可用于补充在手订单充足时的流动资金。",
+            cost=-want,
+            prereq_ok=chk["allowed"],
+            missing=chk["missing"],
+            rpa_skill="skill_apply_loan",
+            rpa_params={"loan_type": "商业", "amount": int(want), "months": 8},
+            guide_path="财务贷款 / 财务经理 → 商业贷（3月/9月开放）",
+            action_tier="optional",
+            risk_warning="商业贷月息 2% 且周期较短（8 个月），若订单回款慢会放大资金压力，严禁无单盲目借贷。",
+        )
 
-    crisis_freeze = (cash < next_burn * 1.5) and not loan_card_added
+    crisis_freeze = (cash < safety_floor) or emergency_loan_needed
 
-    # 3. Company expansion step (optional with fixed-cost warning)
-    if not crisis_freeze and lv < bp["target_level"] and rem >= 5:
-        nxt_lv = str(lv + 1)
-        chk = check_prerequisites(state, "company_expand", nxt_lv)
-        exp_cost = float(chk.get("cost_money", 0.0) or 0.0)
-        if projected_cash >= exp_cost + 80000:
-            _add_card(
-                priority=3,
-                category="company_expand",
-                title=f"升级公司至 Lv.{nxt_lv}（库容与车间扩容）",
-                reason=f"解锁新车间与更大库容以承接路线「{STRATEGY_CATALOG[strategy_id]['name']}」。",
-                cost=exp_cost,
-                prereq_ok=chk["allowed"],
-                missing=chk["missing"],
-                rpa_skill="skill_company_expand",
-                rpa_params={"target_level": int(nxt_lv)},
-                guide_path=f"左上角 Lv.{lv} / 战略 → 公司升级至 Lv.{nxt_lv}",
-                details=chk.get("next_steps", []),
-                action_tier="optional",
-                risk_warning=f"升级公司需一次性投入 ¥{int(exp_cost):,} 且会永久抬高后续每月固定成本；若产线未满载或现金偏紧，可延后至资金充裕月再升。",
-            )
-            if chk["allowed"]:
-                projected_cash -= exp_cost
+    # 3. Revenue First: Take profitable order urgently when revenue is 0 (put BEFORE expansion spending!)
+    top_takeable = [o for o in live_orders if o["state"] == 0 and o["feasible"] and o["est_net_profit"] > 0]
+    if top_takeable and (period >= 2 and active_cnt == 0):
+        best_o = top_takeable[0]
+        _add_card(
+            priority=1,
+            category="take_order",
+            title=f"开源优先·立即挑单：{best_o['client_name']} ({best_o['items_summary']})",
+            reason=f"当前无在手订单！本单预估净利 +¥{int(best_o['est_net_profit']):,}（货款 ¥{int(best_o['order_price']):,}，剩 {best_o['rounds_left']} 期截止），接单立拿首付造血。",
+            cost=0.0,
+            prereq_ok=True,
+            rpa_skill="skill_scan_market",
+            rpa_params={},
+            guide_path="市场经理 → 订单/商业贸易 → 核对利润与交期后接单拿首付",
+            details=[f"现货备货率 {best_o['stock_cover_pct']}% | 运费估算 ¥{int(best_o['est_freight']):,}"],
+            action_tier="must",
+            risk_warning="接单前请核对生产周期与交期（生产按月结算），切勿超产线月产能接单导致逾期违约。",
+        )
 
-    # 4. Build target production line in empty workshop (frozen in cash crisis)
-    workshops = state.get("workshops", [])
-    empty_ws = [w for w in workshops if w.get("state") == 0]
-    built_eids = [w.get("equipment_id") for w in workshops if w.get("equipment_id")]
-    if not crisis_freeze and empty_ws and rem >= 4:
-        desired_eid = None
-        for idx_p, eq_cand in enumerate(bp["primary_lines"]):
-            if idx_p >= len(built_eids):
-                desired_eid = eq_cand
-                break
-        if desired_eid:
-            chk = check_prerequisites(state, "equipment", desired_eid)
-            eq_meta = db["equipment"][desired_eid]
-            buy_p = float(eq_meta["buy_price"])
-            if projected_cash >= buy_p + 60000:
-                first_line = not built_eids
-                _add_card(
-                    priority=1 if first_line else 3,
-                    category="build_equipment",
-                    title=f"车间{empty_ws[0]['workshop_id']}开建「{eq_meta['name']}」",
-                    reason=f"投入 ¥{int(buy_p):,}，下期完工即可投入批量生产；需配套生产人员 {eq_meta['required_people']} 人。",
-                    cost=buy_p,
-                    prereq_ok=chk["allowed"],
-                    missing=chk["missing"],
-                    rpa_skill="skill_build_equipment",
-                    rpa_params={"equipment_name": eq_meta["name"], "workshop_id": empty_ws[0]["workshop_id"]},
-                    guide_path=f"生产经理 → 生产管理 → 搭建设备 → 车间{empty_ws[0]['workshop_id']}购买「{eq_meta['name']}」",
-                    details=chk.get("next_steps", []),
-                    action_tier="must" if first_line else "optional",
-                    risk_warning="" if first_line else f"增建新线需投入 ¥{int(buy_p):,}（下月才完工），此后每月固定增加运维费且须同步招人与开市场，现金偏紧时慎建。",
-                )
-                if chk["allowed"]:
-                    projected_cash -= buy_p
-
-    # 5. Staffing + R&D / Market Development / Ad
+    # 4. Active Cost-Cutting (节流): flag idle high-wage R&D/Sales or austerity discipline when runway < 3.5m
     staff_by_role = state.get("staff", {}).get("by_role", {})
+    workshops = state.get("workshops", [])
+    done_skills = set(state.get("completed_skill_ids", []))
+    rd_idle_cnt = int(staff_by_role.get("3", {}).get("idle", 0) or 0)
+    sales_idle_cnt = int(staff_by_role.get("1", {}).get("idle", 0) or 0)
+    rd_pend = int(staff_by_role.get("3", {}).get("pending_next_round", 0) or 0)
+    sales_pend = int(staff_by_role.get("1", {}).get("pending_next_round", 0) or 0)
+    prod_pend = int(staff_by_role.get("5", {}).get("pending_next_round", 0) or 0)
     prod_need = sum(
         int(db["equipment"][str(w["equipment_id"])]["required_people"])
         for w in workshops if w.get("equipment_id") and w.get("state") in (1, 2, 3)
     )
-    prod_have = int(staff_by_role.get("5", {}).get("active", 0) or 0) + int(staff_by_role.get("5", {}).get("pending_next_round", 0) or 0)
-    rd_have = int(staff_by_role.get("3", {}).get("active", 0) or 0) + int(staff_by_role.get("3", {}).get("pending_next_round", 0) or 0)
-    sales_have = int(staff_by_role.get("1", {}).get("active", 0) or 0) + int(staff_by_role.get("1", {}).get("pending_next_round", 0) or 0)
-    done_skills = set(state.get("completed_skill_ids", []))
+    prod_have = int(staff_by_role.get("5", {}).get("active", 0) or 0) + prod_pend
+    rd_have = int(staff_by_role.get("3", {}).get("active", 0) or 0) + rd_pend
+    sales_have = int(staff_by_role.get("1", {}).get("active", 0) or 0) + sales_pend
+
+    # 4a. R&D & Market plan evaluation (so we know whether idle staff is needed)
     synergy_skills: List[str] = []
     for w in workshops:
         eid = w.get("equipment_id")
@@ -1295,72 +1360,22 @@ def build_turn_plan(
     for sid in list(bp["target_skills"]) + synergy_skills:
         if sid not in done_skills and sid not in skills_pending:
             skills_pending.append(sid)
-    prod_pend = int(staff_by_role.get("5", {}).get("pending_next_round", 0) or 0)
-    rd_pend = int(staff_by_role.get("3", {}).get("pending_next_round", 0) or 0)
-    sales_pend = int(staff_by_role.get("1", {}).get("pending_next_round", 0) or 0)
-    hire_msgs = []
-    hire_skipped_msgs = []
-    hire_cost = 0.0
-    hire_dict: Dict[str, int] = {}
-    need_workers_for_lines = prod_have < prod_need
-    if prod_have < max(prod_need, 2 if period == 1 else prod_need):
-        if prod_pend == 0:
-            need_cnt = max(prod_need, 2 if period == 1 else prod_need) - prod_have
-            hire_msgs.append(f"生产+{need_cnt}")
-            hire_dict["生产"] = need_cnt
-            hire_cost += need_cnt * 10000
-        else:
-            hire_skipped_msgs.append(f"生产部本月已招{prod_pend}人(同部门每月限招1次)")
-    if skills_pending and rd_have < bp["rd_target"]:
-        if rd_pend == 0:
-            need_cnt = bp["rd_target"] - rd_have
-            hire_msgs.append(f"研发+{need_cnt}")
-            hire_dict["研发"] = need_cnt
-            hire_cost += need_cnt * 16000
-        else:
-            hire_skipped_msgs.append(f"研发部本月已招{rd_pend}人(同部门每月限招1次)")
-    if sales_have < bp["sales_target"]:
-        if sales_pend == 0:
-            need_cnt = bp["sales_target"] - sales_have
-            hire_msgs.append(f"销售+{need_cnt}")
-            hire_dict["销售"] = need_cnt
-            hire_cost += need_cnt * 14000
-        else:
-            hire_skipped_msgs.append(f"销售部本月已招{sales_pend}人(同部门每月限招1次)")
-    if hire_msgs:
-        staff_must = bool(need_workers_for_lines or period == 1)
-        _add_card(
-            priority=2 if staff_must else 3,
-            category="staffing",
-            title=f"人事聘请：{' / '.join(hire_msgs)}（次期到岗）",
-            reason="当期聘请下期到岗，提前补齐产线与研发/开拓所需人员。",
-            cost=hire_cost,
-            prereq_ok=projected_cash >= hire_cost + 30000,
-            missing=[] if projected_cash >= hire_cost + 30000 else ["现金不足覆盖聘请与下期保留金"],
-            rpa_skill="skill_hire_staff",
-            rpa_params={"roles": hire_dict},
-            guide_path="人事经理 → 人力资源 → 点击对应部门「发布招聘」（下个月初到岗）",
-            details=hire_skipped_msgs,
-            action_tier="must" if staff_must else "optional",
-            risk_warning="" if staff_must else "新招人员下月初到岗并持续计提固定月薪，且同部门每月限招 1 次；请确认下月有对应研发或市场任务再招以免闲置烧钱。",
-        )
-        projected_cash -= hire_cost
 
-    # R&D & Market dev card if active staff idle
-    rd_idle = int(staff_by_role.get("3", {}).get("idle", 0) or 0)
-    sales_idle = int(staff_by_role.get("1", {}).get("idle", 0) or 0)
+    rd_idle = rd_idle_cnt
+    sales_idle = sales_idle_cnt
     dev_actions = []
     dev_skills_names: List[str] = []
     dev_markets_names: List[str] = []
     dev_cost = 0.0
     for sid in skills_pending[:3]:
         chk_d = check_prerequisites(state, "development", sid)
-        if chk_d["allowed"] and rd_idle >= int(db["development_tree"][sid]["cost_people_per_round"]):
+        req_rd = int(db["development_tree"][sid]["cost_people_per_round"])
+        if chk_d["allowed"] and rd_idle >= req_rd and (not austerity_mode or float(chk_d["cost_money"]) <= remaining_budget):
             sname = db["development_tree"][sid]["name"]
             dev_actions.append(f"研发「{sname}」")
             dev_skills_names.append(sname)
             dev_cost += float(chk_d["cost_money"])
-            rd_idle -= int(db["development_tree"][sid]["cost_people_per_round"])
+            rd_idle -= req_rd
     markets = state.get("markets", {})
     for mid in bp["target_markets"]:
         mst_p, mdev_p, mreq_p = _market_dev_progress(markets, db, mid)
@@ -1372,34 +1387,215 @@ def build_turn_plan(
             dev_actions.append(f"继续开拓「{mname}」({mdev_p}/{mreq_p})" if mdev_p > 0 else f"开拓「{mname}」")
             dev_markets_names.append(mname)
             dev_cost += float(chk_m["cost_money"])
+            sales_idle -= 1
             break
+
+    if austerity_mode:
+        unused_rd = rd_idle
+        unused_sales = sales_idle
+        save_monthly = unused_rd * 8000 + unused_sales * 7000
+        cut_tips = []
+        if unused_rd > 0 or unused_sales > 0:
+            idle_parts = []
+            if unused_rd > 0:
+                idle_parts.append(f"研发{unused_rd}名")
+            if unused_sales > 0:
+                idle_parts.append(f"销售{unused_sales}名")
+            cut_tips.append(f"辞退闲置高薪人员（{'、'.join(idle_parts)}），下月起立省工资 ¥{save_monthly:,}/月")
+        cut_tips.append("已按资金纪律冻结公司升级、扩建第2条线及无单满产囤料，优先保住 2 个月安全底线。")
+        _add_card(
+            priority=1,
+            category="cost_control",
+            title=f"节流止血：压减固定开支" + (f"（可省 ¥{save_monthly:,}/月）" if save_monthly > 0 else "（冻结扩张与囤料）"),
+            reason=f"当前现金 ¥{int(cash):,}，扣除 2 个月安全底线 ¥{int(safety_floor):,} 后可支配仅 ¥{int(remaining_budget):,}。" + "；".join(cut_tips),
+            cost=0.0,
+            prereq_ok=True,
+            rpa_skill=None,
+            guide_path="人事经理 → 人力资源 → 对闲置高薪岗位点「辞退」降本；非必要扩建延后至订单回款充足再做",
+            details=[f"月刚性固定+工资+维护 ¥{int(monthly_op_burn):,}", f"当前续航 {runway_months} 个月"],
+            action_tier="must",
+        )
+
+    # 5. Core Must: First production line + urgent market/R&D + core workers (deducted from remaining_budget waterfall!)
+    empty_ws = [w for w in workshops if w.get("state") == 0]
+    built_eids = [w.get("equipment_id") for w in workshops if w.get("equipment_id")]
+    if empty_ws and rem >= 4:
+        desired_eid = None
+        for idx_p, eq_cand in enumerate(bp["primary_lines"]):
+            if idx_p >= len(built_eids):
+                desired_eid = eq_cand
+                break
+        if desired_eid:
+            chk = check_prerequisites(state, "equipment", desired_eid)
+            eq_meta = db["equipment"][desired_eid]
+            buy_p = float(eq_meta["buy_price"])
+            eq_maint = float(eq_meta.get("base_monthly_maintenance", 0.0) or 0.0)
+            first_line = not built_eids
+            afford_ok, afford_msg = _can_afford_with_burn(buy_p, eq_maint)
+
+            if first_line:
+                if (not crisis_freeze) and afford_ok:
+                    _add_card(
+                        priority=1,
+                        category="build_equipment",
+                        title=f"车间{empty_ws[0]['workshop_id']}开建「{eq_meta['name']}」",
+                        reason=f"投入 ¥{int(buy_p):,}（已扣足 2 个月安全底线），下期完工即可投入批量生产；需配套生产人员 {eq_meta['required_people']} 人。",
+                        cost=buy_p,
+                        prereq_ok=chk["allowed"],
+                        missing=chk["missing"],
+                        rpa_skill="skill_build_equipment",
+                        rpa_params={"equipment_name": eq_meta["name"], "workshop_id": empty_ws[0]["workshop_id"]},
+                        guide_path=f"生产经理 → 生产管理 → 搭建设备 → 车间{empty_ws[0]['workshop_id']}购买「{eq_meta['name']}」",
+                        details=chk.get("next_steps", []),
+                        action_tier="must",
+                    )
+                    if chk["allowed"]:
+                        remaining_budget -= buy_p
+                        added_monthly_burn += eq_maint
+            elif (not crisis_freeze) and (not austerity_mode) and (not zero_rev_freeze) and afford_ok:
+                _add_card(
+                    priority=3,
+                    category="build_equipment",
+                    title=f"车间{empty_ws[0]['workshop_id']}开建「{eq_meta['name']}」",
+                    reason=f"投入 ¥{int(buy_p):,}，下期完工即可投入批量生产；需配套生产人员 {eq_meta['required_people']} 人。",
+                    cost=buy_p,
+                    prereq_ok=chk["allowed"],
+                    missing=chk["missing"],
+                    rpa_skill="skill_build_equipment",
+                    rpa_params={"equipment_name": eq_meta["name"], "workshop_id": empty_ws[0]["workshop_id"]},
+                    guide_path=f"生产经理 → 生产管理 → 搭建设备 → 车间{empty_ws[0]['workshop_id']}购买「{eq_meta['name']}」",
+                    details=chk.get("next_steps", []),
+                    action_tier="optional",
+                    risk_warning=f"增建新线需投入 ¥{int(buy_p):,}（下月才完工），此后每月固定增加运维费 ¥{int(eq_maint):,} 且须同步招人与开市场，现金偏紧时慎建。",
+                )
+
+    # 5b. Market & R&D card (deduct from remaining_budget)
     if dev_actions:
         open_mkts_now = status_monitor.get("markets_rd", {}).get("open_markets") or []
         need_market_urgently = (not open_mkts_now) or bool(
             any("尚未开始开发" in str(a.get("title", "")) for a in status_monitor.get("alerts", []))
         )
-        if need_market_urgently:
+        afford_dev, dev_afford_msg = _can_afford_with_burn(dev_cost)
+        if need_market_urgently and afford_dev:
             dev_prio, dev_tier, dev_risk = 1, "must", ""
-        elif float(burn_detail.get("runway_months", 0.0) or 0.0) >= 3.0:
+        elif (not austerity_mode) and runway_months >= 3.5 and afford_dev:
             dev_prio, dev_tier, dev_risk = 2, "must", ""
         else:
-            dev_prio, dev_tier, dev_risk = 3, "optional", "研发/开拓需投入现金并占用人员 1~2 个月，期间无法兼顾其他任务，现金流偏紧时可延后。"
+            dev_prio = 3
+            dev_tier = "optional"
+            dev_risk = "研发/开拓需投入现金并占用人员 1~2 个月，期间无法兼顾其他任务；资金安全垫低于 3.5 个月时请先保开源回款。"
         _add_card(
             priority=dev_prio,
             category="dev_and_market",
             title="推进研发与市场：" + " + ".join(dev_actions),
             reason="利用闲置研发/销售人手推进前置认证或高毛利市场解锁。",
             cost=dev_cost,
-            prereq_ok=True,
+            prereq_ok=afford_dev,
+            missing=[] if afford_dev else [dev_afford_msg],
             rpa_skill="skill_dev_and_market",
             rpa_params={"skills": dev_skills_names, "markets": dev_markets_names},
             guide_path="研发部门(立项技能) / 市场经理 → 市场开发",
             action_tier=dev_tier,
             risk_warning=dev_risk,
         )
-        projected_cash -= dev_cost
+        if dev_tier != "optional" and afford_dev:
+            remaining_budget -= dev_cost
 
-    # 6. Procurement + Production (including state==3 idling lines!) + Top Takeable Order
+    # 5c. Staffing (in austerity mode ONLY hire required line workers if affordable; freeze speculative R&D/Sales hiring!)
+    hire_msgs = []
+    hire_skipped_msgs = []
+    hire_cost = 0.0
+    hire_extra_wage = 0.0
+    hire_dict: Dict[str, int] = {}
+    need_workers_for_lines = prod_have < prod_need
+    target_prod = max(prod_need, 2 if (period == 1 and not austerity_mode) else prod_need)
+    if prod_have < target_prod:
+        if prod_pend == 0:
+            need_cnt = target_prod - prod_have
+            hire_msgs.append(f"生产+{need_cnt}")
+            hire_dict["生产"] = need_cnt
+            hire_cost += need_cnt * 10000
+            hire_extra_wage += need_cnt * 5000
+        else:
+            hire_skipped_msgs.append(f"生产部本月已招{prod_pend}人(同部门每月限招1次)")
+    if (not austerity_mode) and skills_pending and rd_have < bp["rd_target"]:
+        if rd_pend == 0:
+            need_cnt = bp["rd_target"] - rd_have
+            hire_msgs.append(f"研发+{need_cnt}")
+            hire_dict["研发"] = need_cnt
+            hire_cost += need_cnt * 16000
+            hire_extra_wage += need_cnt * 8000
+        else:
+            hire_skipped_msgs.append(f"研发部本月已招{rd_pend}人(同部门每月限招1次)")
+    if (not austerity_mode) and sales_have < bp["sales_target"]:
+        if sales_pend == 0:
+            need_cnt = bp["sales_target"] - sales_have
+            hire_msgs.append(f"销售+{need_cnt}")
+            hire_dict["销售"] = need_cnt
+            hire_cost += need_cnt * 14000
+            hire_extra_wage += need_cnt * 7000
+        else:
+            hire_skipped_msgs.append(f"销售部本月已招{sales_pend}人(同部门每月限招1次)")
+
+    if hire_msgs:
+        staff_must = bool(need_workers_for_lines or (period == 1 and not austerity_mode))
+        afford_hire, hire_afford_msg = _can_afford_with_burn(hire_cost, hire_extra_wage)
+        if not afford_hire:
+            staff_must = False
+        _add_card(
+            priority=2 if staff_must else 3,
+            category="staffing",
+            title=f"人事聘请：{' / '.join(hire_msgs)}（次期到岗）",
+            reason="当期聘请下期到岗，仅补齐产线运转刚需人员，避免冗余高薪空耗。" if austerity_mode else "当期聘请下期到岗，补齐产线与研发/开拓所需人员。",
+            cost=hire_cost,
+            prereq_ok=afford_hire,
+            missing=[] if afford_hire else [hire_afford_msg],
+            rpa_skill="skill_hire_staff",
+            rpa_params={"roles": hire_dict},
+            guide_path="人事经理 → 人力资源 → 点击对应部门「发布招聘」（下个月初到岗）",
+            details=hire_skipped_msgs,
+            action_tier="must" if staff_must else "optional",
+            risk_warning="" if staff_must else f"新招人员下月初到岗并将永久新增月薪 +¥{int(hire_extra_wage):,}/月（同部门每月限招1次），请确认下月有足够订单回款再招。",
+        )
+        if staff_must and afford_hire:
+            remaining_budget -= hire_cost
+            added_monthly_burn += hire_extra_wage
+
+    # 6. Company expansion (strictly blocked under crisis_freeze, austerity_mode, zero_rev_freeze, or over budget)
+    if (not crisis_freeze) and (not austerity_mode) and (not zero_rev_freeze) and lv < bp["target_level"] and rem >= 5:
+        nxt_lv = str(lv + 1)
+        chk = check_prerequisites(state, "company_expand", nxt_lv)
+        exp_cost = float(chk.get("cost_money", 0.0) or 0.0)
+        expand_map = {int(x["level"]): x for x in db["company_expand"]}
+        cur_fixed = float(expand_map.get(lv, expand_map[1])["effects"]["fixed_cost"])
+        nxt_fixed = float(expand_map.get(int(nxt_lv), expand_map[1])["effects"]["fixed_cost"])
+        extra_fixed = max(0.0, nxt_fixed - cur_fixed)
+        afford_exp, exp_afford_msg = _can_afford_with_burn(exp_cost, extra_fixed)
+        if afford_exp:
+            _add_card(
+                priority=3,
+                category="company_expand",
+                title=f"升级公司至 Lv.{nxt_lv}（库容与车间扩容）",
+                reason=f"解锁新车间与更大库容以承接路线「{STRATEGY_CATALOG[strategy_id]['name']}」。",
+                cost=exp_cost,
+                prereq_ok=chk["allowed"],
+                missing=chk["missing"],
+                rpa_skill="skill_company_expand",
+                rpa_params={"target_level": int(nxt_lv)},
+                guide_path=f"左上角 Lv.{lv} / 战略 → 公司升级至 Lv.{nxt_lv}",
+                details=chk.get("next_steps", []),
+                action_tier="optional",
+                risk_warning=f"升级公司需投入 ¥{int(exp_cost):,} 且每月固定成本将永久增加 +¥{int(extra_fixed):,}；若现有产线尚未满载变现，建议延后升级。",
+            )
+
+    # 7. Demand-driven Procurement AFTER higher-priority must-spends have reserved their cash!
+    proc_plan = plan_procurement(
+        state,
+        strategy_id=strategy_id,
+        total_rounds=total_rounds,
+        max_budget=remaining_budget,
+        austerity_mode=austerity_mode,
+    )
     stalled_ws_ids = {wm["workshop_id"] for wm in status_monitor["workshops"] if wm.get("is_idling")}
     idle_lines = [w for w in workshops if int(w.get("workshop_id", 0) or 0) in stalled_ws_ids or w.get("state") == 2]
     no_raw_stock = (not wh_mon["raw_stock"]) and (not wh_mon["pending_inbound"])
@@ -1429,12 +1625,12 @@ def build_turn_plan(
         else:
             proc_prio = 3
             proc_tier = "optional"
-            proc_risk = "当前产线已在运行，提前备料可锁定低价但会占用现金与库容（铁路下月到货，末期 2 个月切忌过度囤料积压）。"
+            proc_risk = "当前产线已在运行，提前备料可锁定低价但会占用现金与库容（铁路下月到货，无在手订单切忌过度囤料）。"
         _add_card(
             priority=proc_prio,
             category="procurement",
-            title=f"成套采购原材料 ¥{int(proc_plan['total_cost']):,}（优先 {sup_kw} · {trans_kw}）",
-            reason=f"已扣除下期固定+工资+运维 ¥{int(burn_detail['total_next_burn']):,}；按配方成套下单，不买缺配单边料。",
+            title=f"以销定产采购 ¥{int(proc_plan['total_cost']):,}（{sup_kw} · {trans_kw}）",
+            reason=f"已扣除 2 个月安全底线 ¥{int(safety_floor):,} 及本轮前序必须支出；按配方与在手需求定量买料，拒绝盲目满仓压款。",
             cost=proc_plan["total_cost"],
             prereq_ok=True,
             rpa_skill="skill_purchase_materials",
@@ -1444,8 +1640,10 @@ def build_turn_plan(
             action_tier=proc_tier,
             risk_warning=proc_risk,
         )
-        projected_cash -= proc_plan["total_cost"]
+        if proc_tier != "optional":
+            remaining_budget = max(0.0, remaining_budget - float(proc_plan["total_cost"]))
 
+    # 8. Production schedule for idling lines
     if idle_lines and period < total_rounds:
         first_ws = idle_lines[0]
         first_eid = str(first_ws.get("equipment_id") or "")
@@ -1479,21 +1677,11 @@ def build_turn_plan(
             action_tier="must",
         )
 
-    top_takeable = [o for o in live_orders if o["state"] == 0 and o["feasible"] and o["est_net_profit"] > 0]
-    if top_takeable and len(actions) < 8:
+    # 9. Optional add-on takeable order when company already has active orders
+    if top_takeable and not (period >= 2 and active_cnt == 0) and len(actions) < 8:
         best_o = top_takeable[0]
-        zero_rev_urgent = (period >= 2 and status_monitor["orders"]["active_count"] == 0)
-        if zero_rev_urgent:
-            ord_prio, ord_tier = 1, "must"
-            ord_risk = "接单前请核对生产周期与交期（生产按月结算），切勿超产线月产能接单导致逾期违约。"
-        else:
-            ord_prio, ord_tier = 3, "optional"
-            ord_risk = (
-                f"加接新单可增收，但需确保产线产能与剩余 {best_o['rounds_left']} 期交期匹配"
-                f"（本单预估需产 {best_o['est_prod_months']} 个月），逾期将扣违约金 ¥{int(best_o.get('break_money', 0)):,} 及荣誉值。"
-            )
         _add_card(
-            priority=ord_prio,
+            priority=3,
             category="take_order",
             title=f"筛选接单：{best_o['client_name']} ({best_o['items_summary']})",
             reason=f"预估毛净利 +¥{int(best_o['est_net_profit']):,}（货款 ¥{int(best_o['order_price']):,}，剩 {best_o['rounds_left']} 期截止）。",
@@ -1503,18 +1691,36 @@ def build_turn_plan(
             rpa_params={},
             guide_path="市场经理 → 订单/商业贸易 → 核对利润与交期后接单",
             details=[f"现货备货率 {best_o['stock_cover_pct']}% | 运费估算 ¥{int(best_o['est_freight']):,}"],
-            action_tier=ord_tier,
-            risk_warning=ord_risk,
+            action_tier="optional",
+            risk_warning=(
+                f"加接新单可增收，但需确保产线产能与剩余 {best_o['rounds_left']} 期交期匹配"
+                f"（本单预估需产 {best_o['est_prod_months']} 个月），逾期将扣违约金 ¥{int(best_o.get('break_money', 0)):,} 及荣誉值。"
+            ),
         )
 
     # Sort actions strictly by tier (urgent -> must -> optional) then priority
     tier_rank_map = {"urgent": 0, "must": 1, "optional": 2}
     actions.sort(key=lambda x: (tier_rank_map.get(x.get("action_tier", "must"), 1), x["priority"]))
-    cash_after_plan = cash - sum(
-        a["est_cost"] for a in actions
+
+    planned_must_spend = sum(
+        max(0.0, float(a["est_cost"]))
+        for a in actions
         if a.get("prereq_ok", True) and a.get("action_tier") != "optional"
     )
-    safe_next_round = cash_after_plan >= burn_detail["total_next_burn"]
+    cash_after_plan = cash - planned_must_spend
+    effective_next_burn = float(burn_detail["total_next_burn"]) + added_monthly_burn
+    safe_next_round = cash_after_plan >= safety_floor
+    budget_guardrail = {
+        "cash_now": round(cash, 0),
+        "safety_floor": round(safety_floor, 0),
+        "disposable_cash": round(real_disposable_cash, 0),
+        "planned_must_spend": round(planned_must_spend, 0),
+        "cash_after_must": round(cash_after_plan, 0),
+        "added_monthly_burn": round(added_monthly_burn, 0),
+        "austerity_mode": austerity_mode,
+        "zero_revenue_freeze": zero_rev_freeze,
+    }
+
     coordination = build_global_coordination(
         state=state,
         db=db,
@@ -1526,28 +1732,29 @@ def build_turn_plan(
         total_rounds=total_rounds,
     )
 
-    # Plain-Chinese monthly workflow summary & tip (crisis alerts take precedence)
     top_crit = next((a for a in status_monitor["alerts"] if a["level"] == "critical"), None)
     if top_crit and period >= 2:
         monthly_tip = f"⚠️ {top_crit['title']}：{top_crit['detail']}"
+    elif austerity_mode and period >= 2:
+        monthly_tip = f"🛡️ 资金节流模式生效：可支配安全预算仅 ¥{int(real_disposable_cash):,}（已扣2个月底线 ¥{int(safety_floor):,}），优先开源接单/清库存、辞退闲置高薪人员并冻结扩张！"
     elif period <= 1:
-        monthly_tip = "第1个月开局重点：按顺序办好资金/升级/建线/招人，别忘开市场；员工和在建产线都要下个月才就位。"
+        monthly_tip = "第1个月开局重点：按现金安全预算办好必做项，不预支未借贷款；员工和在建产线都要下个月才就位。"
     elif rem <= 1:
         monthly_tip = f"已进入倒数第 {rem + 1} 个月冲刺清仓期！停止新建和慢速铁路囤料，优先把仓库成品全发出收回尾款。"
     elif moy in (3, 9):
-        monthly_tip = f"本月是 {moy} 月低价窗口！AF 材料便宜且开放 2% 商业贷，现金充裕适合用铁路多备 2 个月原料。"
+        monthly_tip = f"本月是 {moy} 月低价窗口！AF 材料便宜且开放 2% 商业贷，资金充裕（非节流态）时可适当备料。"
     elif moy in (1, 4, 7, 10):
-        monthly_tip = f"本月南洋机贸开放（{moy}月），如果自己产线产能吃紧，可看外购半成品应急。"
+        monthly_tip = f"本月南洋机贸开放（{moy}月），如果自己产线产能吃紧且有在手订单，可看外购半成品应急。"
     else:
-        monthly_tip = "正常稳态经营月：先去仓库一键入库/交货现货成品 → 有闲置产线就排产+发领料申请+点「领用」开工（下月完工入库再交货） → 再评估选做扩产或加接单。"
+        monthly_tip = "稳健经营月：现货交付回款 → 排产领料「领用」开工 → 有余钱且在手订单有需求再定量补料，切忌无单囤货与盲目扩张。"
 
     workflow_summary = [
         {"step": 1, "name": "仓库入库与现货交货", "desc": "先把到货/上月完工成品一键入库；仅现货成品点「交货」回款，排产领料点「领用」开工", "auto": True},
-        {"step": 2, "name": "资金升级与建线招人", "desc": "按当前路线与现金流决定是否贷款、升级公司、新建产线或补人员（标注选做的需评估风险）", "auto": False},
+        {"step": 2, "name": "资金底线与开源节流", "desc": "严格扣留 2 个月刚性烧钱底线、不预支未借贷款；缺订单先开源或清库存，现金紧时辞退闲置高薪", "auto": False},
         {"step": 3, "name": "市场扫描与选单", "desc": "只接产线够用、交期来得及（生产按月结算）、扣除运费和税后正利润的订单", "auto": True},
-        {"step": 4, "name": "按配方成套买料", "desc": "扣留固定烧钱底线后成套购买，平时铁路1%最省、首月或急单用公路3%", "auto": True},
+        {"step": 4, "name": "以销定产成套买料", "desc": "只用扣除前序支出后的真实余钱定量买料，拒绝无单满产囤货", "auto": True},
         {"step": 5, "name": "排产绑定与领料亮绿灯", "desc": "选中实际生产线→保存→发送物料申请→仓库出库点「领用」开工（下月初完工入库再交货）", "auto": True},
-        {"step": 6, "name": "核对安全垫进下个月", "desc": "确认剩余现金够扛下个月刚性支出后，点击顶部时钟推进下个月", "auto": True},
+        {"step": 6, "name": "核对安全垫进下个月", "desc": "确认剩余现金含新增固定成本仍高于 2 个月安全底线后，点击顶部时钟推进下个月", "auto": True},
     ]
 
     return {
@@ -1558,11 +1765,12 @@ def build_turn_plan(
         "total_rounds": total_rounds,
         "cash_now": round(cash, 0),
         "projected_cash_after_plan": round(cash_after_plan, 0),
-        "next_round_burn": burn_detail,
+        "next_round_burn": {**burn_detail, "effective_next_burn": round(effective_next_burn, 0)},
         "cash_safe_for_next_round": safe_next_round,
+        "budget_guardrail": budget_guardrail,
         "monthly_tip": monthly_tip,
         "workflow_summary": workflow_summary,
-        "actions": actions[:6],
+        "actions": actions[:8],
         "live_orders": live_orders,
         "procurement": proc_plan,
         "diagnosis_summary": diag["summary"],

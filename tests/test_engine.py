@@ -181,6 +181,43 @@ def test_core_architecture():
         "loans": [],
     })
     assert norm["financial_summary"]["cash"] == 400000.0
+
+    # 10. Cash-waterfall budget discipline, demand-driven procurement, austerity cost control & LLM overspend guardrail
+    s_tight = copy.deepcopy(s2)
+    s_tight["company"]["cash"] = 120000.0
+    s_tight["loans"]["remaining_quota"] = 300000.0
+    s_tight["staff"]["by_role"]["3"]["idle"] = 1
+    s_tight["staff"]["by_role"]["1"]["idle"] = 1
+    tp_tight = build_turn_plan(s_tight, strategy_id="hub_leverage", total_rounds=12)
+    bg_t = tp_tight["budget_guardrail"]
+    assert bg_t["austerity_mode"] is True
+    assert bg_t["planned_must_spend"] <= bg_t["disposable_cash"] + 1e-6, bg_t
+    assert not any(a["category"] in ("company_expand", "build_equipment") and a["action_tier"] != "optional" for a in tp_tight["actions"])
+    assert any(a["category"] == "cost_control" for a in tp_tight["actions"]), tp_tight["actions"]
+
+    # Demand-driven procurement skips full-capacity hoarding when line already running & zero active orders
+    s_hoard = copy.deepcopy(s2)
+    s_hoard["company"]["cash"] = 200000.0
+    s_hoard["workshops"][0].update({"state": 3, "equipment_id": "101", "equipment_name": "大型外壳加工线"})
+    s_hoard["inventory"]["202"]["in_product"] = 1200
+    s_hoard["orders"] = []
+    proc_hoard = plan_procurement(s_hoard, strategy_id="shell_steady", total_rounds=12, austerity_mode=True)
+    assert proc_hoard["total_cost"] == 0.0 and proc_hoard["orders"] == [], proc_hoard
+
+    # LLM cumulative overspend guardrail must block actions exceeding disposable_cash
+    overspend_llm = {
+        "headline": "测试超预算拦截",
+        "actions": [
+            {"priority": 1, "action_tier": "must", "category": "procurement", "title": "合理采购", "est_cost": 30000, "rpa_skill": "skill_purchase_materials"},
+            {"priority": 2, "action_tier": "must", "category": "staffing", "title": "超预算招人", "est_cost": 80000, "rpa_skill": "skill_hire_staff"},
+            {"priority": 2, "action_tier": "must", "category": "company_expand", "title": "超预算升级", "est_cost": 150000, "rpa_skill": "skill_company_expand"},
+        ],
+    }
+    merged_ov = adv._validate_and_merge_llm_plan(overspend_llm, tp_tight)
+    blocked_hire = next(a for a in merged_ov["actions"] if a["title"] == "超预算招人")
+    blocked_exp = next(a for a in merged_ov["actions"] if a["title"] == "超预算升级")
+    assert blocked_hire["prereq_ok"] is False and "预算" in blocked_hire["missing"][0]
+    assert blocked_exp["prereq_ok"] is False and blocked_exp["action_tier"] == "optional"
     print("CORE ARCHITECTURE TESTS PASSED!")
 
 

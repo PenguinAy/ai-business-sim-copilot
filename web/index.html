@@ -766,7 +766,17 @@ function renderTurnActions(d) {
   const fallbackBanner = (tp.llm_plan_mode === 'fallback' && !tp.llm_enhanced)
     ? `<div style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:8px;padding:7px 10px;font-size:12px;">⚠️ 大模型本次规划回退（${tp.llm_error || '超时或格式异常'}），当前展示本地风控兜底方案</div>`
     : '';
-  const headlineHtml = fallbackBanner + (tp.llm_headline
+  const bg = tp.budget_guardrail || {};
+  const hasBg = bg.cash_now !== undefined;
+  const austerityTxt = (bg.austerity_mode || bg.zero_revenue_freeze)
+    ? `<div style="margin-top:4px;color:#b45309;font-weight:600;">🛡️ 已开启开源节流模式：严禁预支未借贷款，已冻结扩建与无单满产囤料${bg.zero_revenue_freeze ? '（当前0在手/已交订单，请先开源接单或清库回血）' : ''}</div>`
+    : '';
+  const budgetBarHtml = hasBg ? `
+    <div style="background:${bg.austerity_mode ? '#fffbeb' : '#f0fdf4'};border:1px solid ${bg.austerity_mode ? '#fde68a' : '#bbf7d0'};border-radius:8px;padding:7px 10px;font-size:11.8px;color:#1e293b;">
+      <div>💰 <b>真实现金硬预算（不预支未借贷款）：</b>当前现金 <b>${fmt(bg.cash_now)}</b> ｜ 2个月安全底线 <b>${fmt(bg.safety_floor)}</b> ｜ 本回合可支配 <b>${fmt(bg.disposable_cash)}</b> ｜ 必做预计花费 <b style="color:${Number(bg.planned_must_spend || 0) > Number(bg.disposable_cash || 0) ? 'var(--red)' : 'var(--green)'};">${fmt(bg.planned_must_spend)}</b></div>
+      ${austerityTxt}
+    </div>` : '';
+  const headlineHtml = fallbackBanner + budgetBarHtml + (tp.llm_headline
     ? `<div style="background:#f5f3ff;border:1px solid #ddd6fe;color:#4c1d95;border-radius:8px;padding:7px 10px;font-size:12px;">🧠 <b>大模型本月主线判断：</b>${tp.llm_headline}</div>`
     : '');
 

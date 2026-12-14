@@ -177,6 +177,7 @@ class LLMAdvisor:
             "turn_actions": turn_plan.get("actions", []),
             "next_round_burn": turn_plan.get("next_round_burn"),
             "cash_safe_for_next_round": turn_plan.get("cash_safe_for_next_round"),
+            "budget_guardrail": turn_plan.get("budget_guardrail"),
             "status_monitor": turn_plan.get("status_monitor"),
             "coordination": turn_plan.get("coordination"),
             "procurement_summary": {
@@ -790,11 +791,12 @@ class LLMAdvisor:
                         "你完全掌握游戏流程：仓库入库与现货交货->资金/升级/建线/招人->筛选正毛利订单->按配方成套采购（平时铁路1%，首月或急单公路3%，仅末月考虑空运10%）->排产绑定生产线1+发物料申请+仓库点「领用」亮绿灯（生产按月结算，本批成品下月初完工入库再对客户交货）。"
                         "重要硬规则：排产当月绝对不能对客户交货！只有当订单现货库存已备齐(ready_to_deliver=true)或仓库已有交货单(pending_delivery_out非空)时才列 deliver_orders；若只是原料到货入库或生产领料(pending_material_out)，请使用 warehouse_ops 并注明点「领用」。\n"
                         "动作分级要求：紧急止血标 action_tier='urgent'(P0)，核心必做标 'must'(P1/P2)，非紧急贷款、公司升级、增建第2条产线、提前囤料、加接新单等标 'optional'(P3) 并填写具体 risk_warning。\n"
+                        "硬约束 3（开源节流与真实现金纪律）：必须以 budget_guardrail.disposable_cash 为整月花钱上限（已扣留 2 个月刚性烧钱底线），严禁把未实际借入的贷款提前算作可支配预算！先开源（现货交货、接高首付正毛利单、电商清库存）与节流（现金紧时建议辞退闲置高薪、冻结升级建线与无单满产囤料，category 可用 revenue_push/cost_control），再花钱。\n"
                         "严格依据下方实时 JSON 数据回答，直接给清晰可选项与可执行参数，不编造任何数字。\n"
                         "如果用户询问复杂操作安排（如帮我安排闲置人员/怎么贷款买料最划算等），可在回答末尾附带一个可选的 ```actions_json 代码块：\n"
                         '```actions_json\n[{"label":"动作按钮短标题","rpa_skill":"skill_name","rpa_params":{}}]\n```\n'
                         "当用户指出某个步骤执行不了、提出新的限制条件、或引用当前方案要求调整本月安排时，请务必在中文回复的最末尾附带一个 ```plan_update_json 代码块用于直接同步更新左侧「本月操作清单」，格式为：\n"
-                        '```plan_update_json\n{"headline":"调整后一句话主线","monthly_tip":"简明提醒","reasoning":["调整理由"],"actions":[{"priority":0,"action_tier":"urgent|must|optional","priority_label":"P0 紧急止血|P1 核心必做|P2 推荐推进|选做 · 需评估风险","risk_warning":"选做项必填风险提示，必做项可留空","category":"loan|deliver_orders|warehouse_ops|company_expand|build_equipment|staffing|dev_and_market|procurement|production|take_order","title":"动作标题","reason":"调整原因与依据","est_cost":0,"prereq_ok":true,"missing":[],"rpa_skill":"ALLOWED_SKILLS之一或null","rpa_params":{},"guide_path":"游戏内点击路径","details":[]}]}\n```\n'
+                        '```plan_update_json\n{"headline":"调整后一句话主线","monthly_tip":"简明提醒","reasoning":["调整理由"],"actions":[{"priority":0,"action_tier":"urgent|must|optional","priority_label":"P0 紧急止血|P1 核心必做|P2 推荐推进|选做 · 需评估风险","risk_warning":"选做项必填风险提示，必做项可留空","category":"loan|deliver_orders|warehouse_ops|revenue_push|cost_control|company_expand|build_equipment|staffing|dev_and_market|procurement|production|take_order","title":"动作标题","reason":"调整原因与依据","est_cost":0,"prereq_ok":true,"missing":[],"rpa_skill":"ALLOWED_SKILLS之一或null","rpa_params":{},"guide_path":"游戏内点击路径","details":[]}]}\n```\n'
                         f"可用 skill：{sorted(ALLOWED_RPA_SKILLS)}。\n"
                         "正文保持精炼清晰、重点突出。\n"
                         f"实时数据：\n{json.dumps(ctx, ensure_ascii=False)}"
@@ -1075,9 +1077,57 @@ class LLMAdvisor:
                 if solver_loan:
                     validated.insert(0, {**solver_loan, "source": "guardrail"})
 
+        bg = dict(merged.get("budget_guardrail") or {})
+        safety_floor = float(bg.get("safety_floor") or max(burn * 2.0, 50000.0))
+        disposable_cash = float(bg.get("disposable_cash") if bg.get("disposable_cash") is not None else max(0.0, cash - safety_floor))
+        austerity_mode = bool(bg.get("austerity_mode", cash < safety_floor * 1.2))
+        zero_rev_freeze = bool(bg.get("zero_revenue_freeze", False))
+
         tier_order = {"urgent": 0, "must": 1, "optional": 2}
         validated.sort(key=lambda x: (tier_order.get(x.get("action_tier", "must"), 1), int(x["priority"]) if x.get("priority") is not None else 9))
+
+        # Cumulative cash-waterfall guardrail: NEVER pre-credit unborrowed loans; clamp overspend!
+        budget_rem = disposable_cash
+        for act in validated:
+            c = float(act.get("est_cost", 0.0) or 0.0)
+            if c <= 0:
+                continue
+            cat_a = act.get("category")
+            sk_a = act.get("rpa_skill")
+            is_expand = cat_a in ("build_equipment", "company_expand") or sk_a in ("skill_build_equipment", "skill_company_expand")
+            if is_expand and (austerity_mode or zero_rev_freeze or c > budget_rem + 1e-6):
+                act["action_tier"] = "optional"
+                act["priority_label"] = "选做 · 需评估风险"
+                act["prereq_ok"] = False
+                act["missing"] = ["资金硬约束拦截：不预支未借贷款且须保留2个月安全底线，请先开源回款或节流"]
+                if not act.get("risk_warning"):
+                    act["risk_warning"] = "在当前现金流安全垫与订单收入未稳固前扩张极易触发资金链断裂。"
+                continue
+            if c > budget_rem + 1e-6:
+                act["prereq_ok"] = False
+                act["missing"] = [f"累计预算不足（本回合真实现金可支配余额仅剩 ¥{int(budget_rem):,}），请缩减规模或先回款"]
+                if act.get("action_tier") == "must":
+                    act["action_tier"] = "optional"
+                    act["priority_label"] = "选做 · 需评估风险"
+                    if not act.get("risk_warning"):
+                        act["risk_warning"] = "超出本回合真实现金安全预算，执行将直接侵蚀2个月保命底线。"
+                continue
+            if act.get("prereq_ok", True) and act.get("action_tier") != "optional":
+                budget_rem = max(0.0, budget_rem - c)
+
+        validated.sort(key=lambda x: (tier_order.get(x.get("action_tier", "must"), 1), int(x["priority"]) if x.get("priority") is not None else 9))
         merged["actions"] = validated[:8]
+        planned_must_spend = sum(
+            max(0.0, float(a.get("est_cost", 0.0) or 0.0))
+            for a in merged["actions"]
+            if a.get("prereq_ok", True) and a.get("action_tier") != "optional"
+        )
+        cash_after = cash - planned_must_spend
+        merged["projected_cash_after_plan"] = round(cash_after, 0)
+        merged["cash_safe_for_next_round"] = cash_after >= safety_floor
+        bg["planned_must_spend"] = round(planned_must_spend, 0)
+        bg["cash_after_must"] = round(cash_after, 0)
+        merged["budget_guardrail"] = bg
         merged["llm_enhanced"] = True
         merged["llm_plan_mode"] = "llm"
         merged["llm_model"] = self.model
@@ -1116,13 +1166,14 @@ class LLMAdvisor:
                 "严格输出纯 JSON 对象，不要包含额外解释，字段如下：\n"
                 '{"headline":"一句话概括本月核心思路","monthly_tip":"通俗中文提醒","reasoning":["要点1","要点2"],'
                 '"actions":[{"priority":0,"action_tier":"urgent|must|optional","priority_label":"P0 紧急止血|P1 核心必做|P2 推荐推进|选做 · 需评估风险","risk_warning":"选做项必填风险提示，必做项可留空",'
-                '"category":"loan|deliver_orders|warehouse_ops|company_expand|build_equipment|staffing|dev_and_market|procurement|production|take_order",'
+                '"category":"loan|deliver_orders|warehouse_ops|revenue_push|cost_control|company_expand|build_equipment|staffing|dev_and_market|procurement|production|take_order",'
                 '"title":"动作标题","reason":"原因与量化依据","est_cost":0,"prereq_ok":true,"missing":[],'
                 '"rpa_skill":"必须是 ALLOWED_SKILLS 之一或 null","rpa_params":{},"guide_path":"游戏内点击路径","details":[]}]}\n'
                 f"ALLOWED_SKILLS = {sorted(ALLOWED_RPA_SKILLS)}。\n"
                 "硬约束 1（防提前交货）：生产按月推进，排产当月绝对不能对客户交货！仅当 top_orders 存在 ready_to_deliver=true 或 status_monitor.warehouse.pending_delivery_out 非空时才可列 deliver_orders；只有原料到货/生产领料时请列 warehouse_ops 并注明「领用/入库，非客户交货」。\n"
                 "硬约束 2（优先级与选做风险分类）：紧急止血标 action_tier='urgent'(priority=0)，核心推进标 'must'(priority=1~2)，非紧急贷款、公司升级、增建新线、提前囤料、加接新单等标 'optional'(priority=3) 并填写具体 risk_warning。\n"
-                "防破产红线：现金低于下月刚性支出时禁止建议扩建产线/升级公司，必须优先贷款或接单/交付回款。"
+                "硬约束 3（开源节流与累计现金纪律）：整份清单所有花钱动作累计不得超过 budget_guardrail.disposable_cash（须保住 2 个月刚性烧钱底线），严禁预支未借贷款！先安排开源（revenue_push/交货/高首付接单）与节流（cost_control 辞退闲置高薪/冻结扩张与无单囤料）。\n"
+                "防破产红线：现金低于下月刚性支出或开启 austerity_mode 时禁止建议扩建产线/升级公司，必须优先开源回款、节流止血或应急贷款。"
             )
             fb_block = (
                 f"\n\n【用户最新约束与修改要求（最高优先级，除防破产硬风控外必须严格遵守）】：\n{user_feedback.strip()}"
