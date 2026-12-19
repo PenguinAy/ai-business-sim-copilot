@@ -3,576 +3,1683 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI 经营全自动助手</title>
+  <title>AI 经营全自动助手 · Precision Workspace</title>
   <style>
     :root {
-      --bg: #f4f6fa;
-      --card: #ffffff;
+      --bg: #F7F8FA;
+      --surface: #FFFFFF;
+      --surface-2: #F9FAFB;
+      --surface-hover: #F3F4F6;
+      --border: #E5E7EB;
+      --border-subtle: #F0F2F5;
+      --border-strong: #D1D5DB;
+
       --ink: #111827;
-      --muted: #5b6676;
-      --border: #e2e8f0;
-      --navy: #142d4c;
-      --blue: #2563eb;
-      --blue-bg: #eff6ff;
-      --green: #15803d;
-      --green-btn: #22c55e;
-      --green-bg: #ecfdf5;
-      --amber: #b45309;
-      --amber-bg: #fffbeb;
-      --red: #b91c1c;
-      --red-bg: #fef2f2;
+      --ink-2: #374151;
+      --muted: #6B7280;
+      --muted-2: #9CA3AF;
+
+      --accent: #4F46E5;
+      --accent-hover: #4338CA;
+      --accent-soft: #EEF2FF;
+      --accent-border: #C7D2FE;
+
+      --green: #059669;
+      --green-bg: #ECFDF5;
+      --green-border: #A7F3D0;
+
+      --amber: #D97706;
+      --amber-bg: #FFFBEB;
+      --amber-border: #FDE68A;
+
+      --red: #DC2626;
+      --red-bg: #FEF2F2;
+      --red-border: #FECACA;
+
+      --radius-sm: 6px;
+      --radius: 10px;
+      --radius-lg: 12px;
+      --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.04);
+      --shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.03);
+      --shadow-md: 0 12px 32px rgba(15, 23, 42, 0.14);
+
+      --sidebar-w: 224px;
+      --chat-w: 368px;
+      --topbar-h: 56px;
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
     body {
-      font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
       background: var(--bg);
       color: var(--ink);
       font-size: 13px;
       line-height: 1.5;
-      padding: 14px;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow: hidden;
     }
-    .wrap { max-width: 1340px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
 
-    /* Top Bar */
-    .topbar {
-      background: linear-gradient(135deg, #102642, #1d416e);
-      color: #fff;
-      border-radius: 12px;
-      padding: 13px 18px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      box-shadow: 0 4px 14px rgba(16, 38, 66, 0.14);
+    .tnum { font-variant-numeric: tabular-nums; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+
+    /* App Shell */
+    .app-shell {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--chat-w);
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      background: var(--bg);
     }
-    .brand h1 { font-size: 17.5px; font-weight: 700; }
-    .brand .sub { font-size: 12px; opacity: 0.85; margin-top: 2px; }
-    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .pill {
-      background: rgba(255,255,255,0.14);
+    .app-shell.chat-collapsed {
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr) 0px;
+    }
+    .app-shell.chat-collapsed .chat-pane {
+      border-left: none;
+      opacity: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    /* Inline Icons */
+    .ico {
+      width: 15px;
+      height: 15px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.65;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+      display: inline-block;
+      vertical-align: middle;
+    }
+    .ico-sm { width: 13px; height: 13px; }
+    .ico-lg { width: 17px; height: 17px; }
+
+    /* Left Sidebar */
+    .sidebar {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow-y: auto;
+      z-index: 20;
+    }
+    .sb-brand {
+      height: var(--topbar-h);
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+    }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 1px 2px rgba(79, 70, 229, 0.35);
+      flex-shrink: 0;
+    }
+    .brand-name {
+      font-size: 13.5px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .brand-ver {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 5px;
+      margin-left: auto;
+    }
+
+    .sb-section-lbl {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--muted-2);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 16px 16px 6px;
+    }
+    .sb-nav {
+      padding: 0 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .nav-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-2);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+    .nav-item:hover { background: var(--surface-hover); color: var(--ink); }
+    .nav-item.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+      border-color: var(--accent-border);
+    }
+    .nav-item .nav-txt { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nav-badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      padding: 1px 6px;
       border-radius: 999px;
-      padding: 4px 11px;
+      background: var(--surface-hover);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .nav-item.active .nav-badge {
+      background: #FFFFFF;
+      color: var(--accent);
+      border-color: var(--accent-border);
+    }
+    .nav-badge.ok { background: var(--green-bg); color: var(--green); border-color: var(--green-border); }
+    .nav-badge.warn { background: var(--amber-bg); color: var(--amber); border-color: var(--amber-border); }
+    .nav-badge.red { background: var(--red-bg); color: var(--red); border-color: var(--red-border); }
+
+    .sb-spacer { flex: 1; }
+    .sb-footer {
+      border-top: 1px solid var(--border-subtle);
+      padding: 12px 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-subtle);
+      font-size: 11.5px;
+      color: var(--ink-2);
+      min-width: 0;
+    }
+    .status-row span:last-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--muted-2);
+      flex-shrink: 0;
+    }
+    .dot.ok { background: var(--green); box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.16); }
+    .dot.warn { background: var(--amber); box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.16); }
+    .dot.red { background: var(--red); box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.16); }
+
+    .sb-links {
+      display: flex;
+      gap: 8px;
+      padding: 4px 4px 0;
+      font-size: 11px;
+      color: var(--muted-2);
+      flex-wrap: wrap;
+    }
+    .sb-links a {
+      color: var(--muted);
+      text-decoration: none;
+      transition: color 0.12s;
+    }
+    .sb-links a:hover { color: var(--accent); }
+
+    /* Center Column */
+    .center-col {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    /* Top Utility Bar */
+    .topbar {
+      height: var(--topbar-h);
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .tb-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .tb-title-wrap { min-width: 0; }
+    .tb-heading {
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .tb-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 340px;
+    }
+    .tb-right {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+
+    /* Form Controls & Buttons */
+    select, input[type="text"], input[type="password"], textarea {
+      font-family: inherit;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      background: var(--surface);
+      color: var(--ink);
+      transition: border-color 0.12s, box-shadow 0.12s;
+      outline: none;
+    }
+    select:hover, input[type="text"]:hover, input[type="password"]:hover, textarea:hover {
+      border-color: var(--border-strong);
+    }
+    select:focus, input[type="text"]:focus, input[type="password"]:focus, textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    }
+    .tb-select {
+      height: 32px;
+      padding: 0 8px;
       font-size: 12px;
+      font-weight: 500;
+      background: var(--surface);
+    }
+
+    button {
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      height: 32px;
+      padding: 0 12px;
+      font-size: 12.5px;
+      font-weight: 550;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s, border-color 0.12s, color 0.12s, box-shadow 0.12s, opacity 0.12s;
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 1px 2px rgba(79, 70, 229, 0.28);
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-emerald {
+      background: var(--green);
+      color: #fff;
+      box-shadow: 0 1px 2px rgba(5, 150, 105, 0.25);
+    }
+    .btn-emerald:hover { background: #047857; }
+    .btn-ghost {
+      background: var(--surface);
+      color: var(--ink-2);
+      border-color: var(--border);
+      box-shadow: var(--shadow-xs);
+    }
+    .btn-ghost:hover { background: var(--surface-hover); border-color: var(--border-strong); color: var(--ink); }
+    .btn-subtle {
+      background: transparent;
+      color: var(--ink-2);
+      border-color: transparent;
+    }
+    .btn-subtle:hover { background: var(--surface-hover); color: var(--ink); }
+    .btn-indigo-soft {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent-border);
+    }
+    .btn-indigo-soft:hover { background: #E0E7FF; }
+    .btn-sm { height: 28px; padding: 0 9px; font-size: 12px; border-radius: 6px; }
+    .btn-icon { width: 32px; padding: 0; }
+    .btn-icon.btn-sm { width: 28px; }
+
+    .toggle-pill {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink-2);
+      font-size: 12px;
+      font-weight: 500;
       display: inline-flex;
       align-items: center;
       gap: 6px;
-    }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
-    .dot.ok { background: #4ade80; }
-    .dot.warn { background: #facc15; }
-    select, input[type="text"], input[type="password"] {
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 12.5px;
-      background: #fff;
-      color: var(--ink);
-    }
-    button {
-      border: none;
-      border-radius: 8px;
-      padding: 7px 13px;
-      font-size: 12.5px;
-      font-weight: 600;
       cursor: pointer;
-      transition: opacity 0.15s, transform 0.08s;
+      user-select: none;
+      white-space: nowrap;
     }
-    button:hover { opacity: 0.92; }
-    button:active { transform: translateY(1px); }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-green { background: var(--green-btn); color: #052e16; }
-    .btn-blue { background: var(--blue); color: #fff; }
-    .btn-amber { background: #f59e0b; color: #fff; }
-    .btn-ghost { background: #f1f5f9; color: var(--ink); border: 1px solid var(--border); }
-    .btn-dark { background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.22); }
-    .btn-sm { padding: 5px 10px; font-size: 12px; }
+    .toggle-pill:hover { background: var(--surface-2); }
+    .toggle-pill input { accent-color: var(--accent); margin: 0; cursor: pointer; }
 
-    /* Main Two-Column Copilot Layout */
-    .copilot-grid {
-      display: grid;
-      grid-template-columns: 1.25fr 1fr;
-      gap: 12px;
-      align-items: start;
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 550;
+      white-space: nowrap;
+      border: 1px solid transparent;
+      line-height: 1.4;
     }
-    @media (max-width: 820px) { .copilot-grid { grid-template-columns: 1fr; } }
+    .b-ok { background: var(--green-bg); color: var(--green); border-color: var(--green-border); }
+    .b-blue { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
+    .b-warn { background: var(--amber-bg); color: var(--amber); border-color: var(--amber-border); }
+    .b-red { background: var(--red-bg); color: var(--red); border-color: var(--red-border); }
+    .b-purple { background: #F5F3FF; color: #6D28D9; border-color: #DDD6FE; }
+    .b-gray { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
 
-    .left-col, .right-col { display: flex; flex-direction: column; gap: 12px; }
-    .right-col { position: sticky; top: 12px; }
-    @media (max-width: 820px) { .right-col { position: static; } }
+    /* Main Scrollable Workspace */
+    .main-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 22px 26px 32px;
+    }
+    .view-pane {
+      display: none;
+      flex-direction: column;
+      gap: 16px;
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+    .view-pane.active { display: flex; }
 
-    .panel {
-      background: var(--card);
+    /* Card Surface */
+    .card {
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-xs);
+      overflow: hidden;
+    }
+    .card-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .card-title {
+      font-size: 14px;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .card-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* 4-KPI Hero Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 1020px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kpi-tile {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--shadow-xs);
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 4px;
+      min-width: 0;
     }
-    .panel-head {
+    .kpi-label {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      white-space: nowrap;
+      flex-wrap: wrap;
+    }
+    .kpi-val {
+      font-size: clamp(16px, 1.45vw, 21px);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.25;
+      white-space: nowrap;
+    }
+    .kpi-val.pos { color: var(--green); }
+    .kpi-val.neg { color: var(--red); }
+    .kpi-foot {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Strategic North Star Strip */
+    .north-star {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: var(--radius);
+      padding: 11px 16px;
+      box-shadow: var(--shadow-xs);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .ns-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+      color: var(--ink-2);
+      min-width: 0;
+    }
+    .ns-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    /* Alerts & Monthly Tip */
+    .alerts-stack { display: flex; flex-direction: column; gap: 7px; }
+    .alert-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 13px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      font-size: 12.2px;
+    }
+    .alert-row.ok { background: var(--green-bg); border-color: var(--green-border); color: #065F46; }
+    .alert-row.warn { background: var(--amber-bg); border-color: var(--amber-border); color: #92400E; }
+    .alert-row.critical { background: var(--red-bg); border-color: var(--red-border); color: #991B1B; }
+    .alert-title { font-weight: 600; display: flex; align-items: center; gap: 6px; }
+    .alert-detail { font-size: 11.8px; opacity: 0.9; margin-top: 2px; }
+
+    .tip-line {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 9px 13px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius);
+      font-size: 12.2px;
+      color: var(--ink-2);
+    }
+    .tip-line.critical {
+      background: var(--red-bg);
+      border-color: var(--red-border);
+      color: #991B1B;
+    }
+
+    /* Focus Spotlight (Hero Task Queue) */
+    .focus-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 2.5px solid var(--accent);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+    .focus-card.crit { border-top-color: var(--red); }
+    .focus-head {
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--surface-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .focus-head-title {
+      font-size: 13.5px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .focus-list { display: flex; flex-direction: column; }
+    .focus-row {
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transition: background 0.12s;
+    }
+    .focus-row:last-child { border-bottom: none; }
+    .focus-row:hover { background: var(--surface-2); }
+    .focus-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .focus-row.urgent .focus-num {
+      background: var(--red-bg);
+      color: var(--red);
+    }
+    .focus-main { flex: 1; min-width: 0; }
+    .focus-title-line {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .focus-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+    .focus-meta { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .focus-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    /* Domain Pills */
+    .dom-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1.5px 7px;
+      border-radius: 5px;
+      font-size: 10.5px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .dom-production { background: #EEF2FF; color: #4338CA; border-color: #C7D2FE; }
+    .dom-market { background: #ECFDF5; color: #047857; border-color: #A7F3D0; }
+    .dom-finance_hr { background: #FFFBEB; color: #B45309; border-color: #FDE68A; }
+    .dom-rd_infra { background: #F5F3FF; color: #6D28D9; border-color: #DDD6FE; }
+
+    /* Action Toolbar & Segmented Tabs */
+    .toolbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 10px 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius);
+    }
+    .toolbar-btns { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .toolbar-hint { font-size: 11.5px; color: var(--muted); }
+
+    .domain-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 4px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+    }
+    .dom-tab {
+      height: 27px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-2);
+      font-size: 11.6px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.12s;
+    }
+    .dom-tab:hover { color: var(--ink); background: rgba(255,255,255,0.65); }
+    .dom-tab.active {
+      background: var(--surface);
+      color: var(--ink);
+      font-weight: 600;
+      border-color: var(--border);
+      box-shadow: var(--shadow-xs);
+    }
+    .tab-cnt {
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      background: var(--surface-hover);
+      padding: 0 5px;
+      border-radius: 999px;
+      line-height: 1.5;
+    }
+    .dom-tab.active .tab-cnt { background: var(--accent-soft); color: var(--accent); }
+
+    /* Budget Guardrail Bar */
+    .budget-bar {
+      padding: 9px 12px;
+      border-radius: var(--radius);
+      border: 1px solid var(--green-border);
+      background: var(--green-bg);
+      color: #065F46;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .budget-bar.austerity {
+      border-color: var(--amber-border);
+      background: var(--amber-bg);
+      color: #92400E;
+    }
+    .llm-headline {
+      padding: 9px 12px;
+      border-radius: var(--radius);
+      border: 1px solid #DDD6FE;
+      background: #F5F3FF;
+      color: #5B21B6;
+      font-size: 12px;
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+    }
+
+    /* Action Cards */
+    .act-list { display: flex; flex-direction: column; gap: 9px; }
+    .act-group-title {
+      font-size: 11.5px;
+      font-weight: 650;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      padding: 8px 2px 2px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .act-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: var(--radius);
+      padding: 13px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      transition: border-color 0.12s, box-shadow 0.12s;
+    }
+    .act-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-xs); }
+    .act-card.urgent { border-left-color: var(--red); }
+    .act-card.optional { border-left-color: var(--border-strong); border-style: dashed; background: var(--surface-2); }
+    .act-card.blocked { border-left-color: var(--red); background: #FFFCFC; }
+    .act-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+    .act-title { font-size: 13px; font-weight: 650; color: var(--ink); display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .act-reason { font-size: 12.2px; color: var(--ink-2); }
+    .act-guide {
+      font-size: 11.6px;
+      color: #3730A3;
+      background: var(--accent-soft);
+      border: 1px solid #E0E7FF;
+      border-radius: 6px;
+      padding: 5px 9px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .act-risk {
+      font-size: 11.6px;
+      color: #92400E;
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      border-radius: 6px;
+      padding: 5px 9px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .act-foot {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
+      padding-top: 6px;
+      border-top: 1px solid var(--border-subtle);
     }
-    .panel-head h2 { font-size: 14.5px; font-weight: 700; color: var(--navy); }
+    .act-cost { font-size: 12px; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; }
 
-    /* 4-card Status Strip */
-    .metrics {
+    /* Strategic AI View */
+    .strat-toolbar {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
+      grid-template-columns: 1.1fr 1.1fr 1.1fr auto;
+      gap: 10px;
+      align-items: end;
+      background: var(--surface-2);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius);
+      padding: 12px 14px;
     }
-    @media (max-width: 680px) { .metrics { grid-template-columns: repeat(2, 1fr); } }
-    .metric {
-      background: #f8fafc;
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 9px 11px;
+    @media (max-width: 1180px) { .strat-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 640px) { .strat-toolbar { grid-template-columns: 1fr; } }
+    .strat-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .strat-field label { font-size: 11px; font-weight: 600; color: var(--muted); }
+    .strat-field select { width: 100%; height: 34px; }
+    .prereq-strip {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 13px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius);
+      font-size: 12px;
+      color: var(--ink-2);
     }
-    .metric .k { font-size: 11px; color: var(--muted); }
-    .metric .v { font-size: 15.5px; font-weight: 700; color: var(--navy); margin-top: 2px; }
-    .metric .s { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .prereq-chains { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 
-    .tip-banner {
-      background: var(--amber-bg);
-      border: 1px solid #fde68a;
-      color: #78350f;
-      border-radius: 9px;
-      padding: 8px 11px;
-      font-size: 12.5px;
+    .roadmap-wrap {
+      max-height: 400px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
     }
-    .tip-banner.critical {
-      background: var(--red-bg);
-      border-color: #fecaca;
-      color: #991b1b;
+    .data-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .data-tbl th {
+      position: sticky;
+      top: 0;
+      background: var(--surface-2);
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      padding: 9px 11px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      z-index: 1;
+      white-space: nowrap;
     }
-    .alerts-box { display: flex; flex-direction: column; gap: 6px; }
-    .alert-row {
+    .data-tbl td {
+      padding: 9px 11px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: top;
+      color: var(--ink-2);
+      font-variant-numeric: tabular-nums;
+    }
+    .data-tbl tbody tr:last-child td { border-bottom: none; }
+    .data-tbl tbody tr:hover td { background: var(--surface-2); }
+    .data-tbl tr.cur-round td { background: var(--accent-soft); color: var(--ink); font-weight: 500; }
+    .data-tbl tr.cur-round td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+
+    /* Strategy Comparison Grid */
+    .strat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 1180px) { .strat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 720px) { .strat-grid { grid-template-columns: 1fr; } }
+    .strat-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 15px 16px;
+      background: var(--surface);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: border-color 0.14s, box-shadow 0.14s, background 0.14s;
+    }
+    .strat-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-xs); }
+    .strat-card.active {
+      border-color: var(--accent);
+      background: #FCFCFF;
+      box-shadow: 0 0 0 1px var(--accent), 0 4px 12px rgba(79, 70, 229, 0.08);
+    }
+    .strat-card.baseline {
+      background: var(--surface-2);
+      border-style: dashed;
+      cursor: default;
+    }
+    .strat-card-badges { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+    .strat-name { font-size: 13.5px; font-weight: 650; letter-spacing: -0.015em; color: var(--ink); line-height: 1.35; }
+    .strat-num {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      font-variant-numeric: tabular-nums;
+      margin-top: 2px;
+    }
+    .strat-sub { font-size: 11.8px; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.45; }
+    .strat-foot {
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-subtle);
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
-      padding: 7px 10px;
-      border-radius: 8px;
-      font-size: 12px;
-      border: 1px solid var(--border);
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
     }
-    .alert-row.critical { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
-    .alert-row.warn { background: #fffbeb; border-color: #fde68a; color: #92400e; }
-    .alert-row.ok { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
-    .alert-row button { white-space: nowrap; flex-shrink: 0; }
+
+    /* Monitor Telemetry Grid */
     .monitor-grid {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 8px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
     }
-    @media (max-width: 680px) { .monitor-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 780px) { .monitor-grid { grid-template-columns: 1fr; } }
     .mon-card {
-      background: #f8fafc;
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 8px 10px;
-      font-size: 11.5px;
-      line-height: 1.55;
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--shadow-xs);
+      font-size: 12px;
+      line-height: 1.65;
+      color: var(--ink-2);
     }
-    .mon-card .mh { font-weight: 700; color: var(--navy); margin-bottom: 3px; display: flex; justify-content: space-between; }
-    .mon-tag { display: inline-block; padding: 1px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 600; margin-right: 4px; }
+    .mon-head {
+      font-weight: 650;
+      font-size: 13px;
+      color: var(--ink);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .mon-head-left { display: inline-flex; align-items: center; gap: 6px; }
+    .mon-tag {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 10.5px;
+      font-weight: 600;
+      margin-right: 6px;
+    }
     .mon-tag.ok { background: var(--green-bg); color: var(--green); }
     .mon-tag.bad { background: var(--red-bg); color: var(--red); }
     .mon-tag.mid { background: var(--amber-bg); color: var(--amber); }
-    .mon-tag.idle { background: #e2e8f0; color: #475569; }
+    .mon-tag.idle { background: var(--surface-hover); color: var(--muted); }
 
-    /* Strategy Choices */
-    .strat-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-    }
-    @media (max-width: 780px) { .strat-grid { grid-template-columns: 1fr; } }
-    .strat-card {
-      border: 1.5px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 11px;
-      cursor: pointer;
-      background: #fff;
-      transition: border-color 0.15s, box-shadow 0.15s;
-    }
-    .strat-card:hover { border-color: #93c5fd; }
-    .strat-card.active { border-color: var(--blue); background: var(--blue-bg); box-shadow: 0 2px 10px rgba(37,99,235,0.12); }
-    .strat-card.baseline { background: #f8fafc; border-style: dashed; cursor: default; }
-    .strat-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
-    .strat-name { font-weight: 700; font-size: 13px; color: var(--navy); }
-    .strat-num { font-size: 16.5px; font-weight: 700; margin: 5px 0 2px; color: var(--ink); }
-    .strat-sub { font-size: 11px; color: var(--muted); }
-
-    .badge {
-      display: inline-block;
-      padding: 2px 7px;
-      border-radius: 999px;
-      font-size: 10.5px;
-      font-weight: 600;
-      white-space: nowrap;
-    }
-    .b-ok { background: var(--green-bg); color: var(--green); }
-    .b-blue { background: var(--blue-bg); color: var(--blue); }
-    .b-warn { background: var(--amber-bg); color: var(--amber); }
-    .b-red { background: var(--red-bg); color: var(--red); }
-    .b-purple { background: #f3e8ff; color: #6b21a8; }
-    .b-gray { background: #e2e8f0; color: #334155; }
-
-    /* Turn Action Cards */
-    .auto-bar {
-      background: #f8fafc;
+    .coord-card {
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 9px 11px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    .act-list { display: flex; flex-direction: column; gap: 8px; }
-    .act-group-title {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--navy);
-      padding: 4px 8px;
-      background: #f1f5f9;
-      border-radius: 6px;
-      margin-top: 4px;
-    }
-    .act-card {
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-      background: #fff;
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--shadow-xs);
+      font-size: 12.2px;
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 8px;
     }
-    .act-card.urgent { border-left: 4px solid var(--red); background: #fffafa; }
-    .act-card.optional { border-style: dashed; border-color: #cbd5e1; background: #fcfcfd; }
-    .act-card.blocked { border-color: #fca5a5; background: #fffafa; }
-    .act-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .act-title { font-weight: 700; font-size: 13px; color: var(--navy); }
-    .act-reason { font-size: 12px; color: var(--muted); }
-    .act-guide { font-size: 11.5px; color: #1e40af; background: #f0f7ff; border-radius: 6px; padding: 4px 8px; }
-    .act-risk { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: 6px; padding: 5px 8px; font-size: 11.5px; }
-    .act-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
-
-    /* Chat Copilot Panel */
-    .chat-panel {
-      height: calc(100vh - 110px);
-      min-height: 540px;
-      max-height: 780px;
-    }
-    @media (max-width: 820px) { .chat-panel { height: auto; max-height: none; min-height: 440px; } }
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .chip {
-      background: #f1f5f9;
+    .cf-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .cf-pill {
+      padding: 5px 10px;
+      border-radius: 7px;
       border: 1px solid var(--border);
-      color: var(--navy);
+      background: var(--surface-2);
+      font-size: 11.8px;
+      font-variant-numeric: tabular-nums;
+    }
+    .cf-pill.ok { background: var(--green-bg); border-color: var(--green-border); color: var(--green); }
+    .cf-pill.warn { background: var(--amber-bg); border-color: var(--amber-border); color: var(--amber); }
+    .cf-pill.critical { background: var(--red-bg); border-color: var(--red-border); color: var(--red); }
+
+    /* RPA Log Terminal */
+    .rpa-log {
+      background: #0F172A;
+      color: #E2E8F0;
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      min-height: 220px;
+      max-height: 460px;
+      overflow-y: auto;
+      border: 1px solid #1E293B;
+    }
+    img.shot { max-width: 100%; border-radius: var(--radius); border: 1px solid var(--border); margin-top: 10px; }
+
+    /* Right Persistent AI Copilot Drawer */
+    .chat-pane {
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      min-width: 0;
+      transition: opacity 0.15s;
+    }
+    .chat-head {
+      height: var(--topbar-h);
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .chat-head-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13.5px;
+      font-weight: 650;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .chat-chips {
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--surface-2);
+      flex-shrink: 0;
+    }
+    .chip {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink-2);
       border-radius: 999px;
-      padding: 4px 10px;
-      font-size: 11.5px;
+      padding: 3.5px 10px;
+      font-size: 11.3px;
       font-weight: 500;
       cursor: pointer;
+      transition: all 0.12s;
     }
-    .chip:hover { background: var(--blue-bg); border-color: #93c5fd; }
+    .chip:hover { border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent); }
     .chat-log {
       flex: 1;
       overflow-y: auto;
-      background: #f8fafc;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px;
+      padding: 14px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 12px;
+      background: var(--surface);
     }
-    .msg-wrap { display: flex; flex-direction: column; gap: 6px; }
+    .msg-wrap { display: flex; flex-direction: column; gap: 7px; }
     .msg {
-      padding: 8px 11px;
+      padding: 9px 12px;
       border-radius: 10px;
-      max-width: 92%;
-      white-space: pre-wrap;
+      max-width: 94%;
       font-size: 12.5px;
-      line-height: 1.55;
+      line-height: 1.58;
     }
-    .msg.u { align-self: flex-end; background: var(--blue); color: #fff; border-bottom-right-radius: 3px; }
-    .msg.a { align-self: flex-start; background: #fff; border: 1px solid var(--border); border-bottom-left-radius: 3px; white-space: normal; }
+    .msg.u {
+      align-self: flex-end;
+      background: var(--accent);
+      color: #fff;
+      white-space: pre-wrap;
+      border-bottom-right-radius: 3px;
+      box-shadow: 0 1px 2px rgba(79, 70, 229, 0.25);
+    }
+    .msg-quote {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 7px;
+      padding: 5px 8px;
+      margin-bottom: 6px;
+      font-size: 11.5px;
+      line-height: 1.4;
+      color: rgba(255, 255, 255, 0.95);
+      white-space: normal;
+    }
+    .mq-bar {
+      width: 2.5px;
+      min-height: 14px;
+      background: rgba(255, 255, 255, 0.65);
+      border-radius: 99px;
+      align-self: stretch;
+      flex-shrink: 0;
+    }
+    .msg.a {
+      align-self: flex-start;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--ink-2);
+      border-bottom-left-radius: 3px;
+    }
     .msg.a p { margin: 4px 0; }
-    .msg.a h3 { font-size: 13.5px; margin: 7px 0 4px; color: var(--navy); }
-    .msg.a h4 { font-size: 12.8px; margin: 6px 0 3px; color: var(--blue); }
-    .msg.a strong { color: var(--navy); }
+    .msg.a p:first-child { margin-top: 0; }
+    .msg.a p:last-child { margin-bottom: 0; }
+    .msg.a h3 { font-size: 13px; font-weight: 650; margin: 7px 0 4px; color: var(--ink); }
+    .msg.a h4 { font-size: 12.5px; font-weight: 650; margin: 6px 0 3px; color: var(--accent); }
+    .msg.a strong { color: var(--ink); font-weight: 600; }
     .msg.a ul { margin: 4px 0 6px 16px; padding: 0; }
     .msg.a li { margin: 2px 0; }
-    .msg.a hr { border: none; border-top: 1px solid var(--border); margin: 7px 0; }
-    .msg.a code { background: #f1f5f9; padding: 1px 4px; border-radius: 4px; font-size: 11.5px; }
-    .choices-row { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 2px; }
+    .msg.a hr { border: none; border-top: 1px solid var(--border); margin: 8px 0; }
+    .msg.a code {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 1px 4px;
+      border-radius: 4px;
+      font-size: 11.2px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .choices-row { display: flex; flex-wrap: wrap; gap: 6px; }
     .choice-btn {
-      background: var(--blue-bg);
-      color: var(--blue);
-      border: 1px solid #bfdbfe;
+      height: auto;
+      background: var(--surface);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
       border-radius: 999px;
       padding: 4px 10px;
-      font-size: 11.5px;
-      font-weight: 600;
+      font-size: 11.3px;
+      font-weight: 550;
     }
-    .choice-btn:hover { background: #dbeafe; }
-    .chat-input-row { display: flex; gap: 8px; }
-    .chat-input-row input { flex: 1; }
+    .choice-btn:hover { background: var(--accent-soft); }
 
-    /* Bottom Collapsible Details Drawer */
-    .drawer-wrap {
-      background: var(--card);
+    .chat-input-area {
+      padding: 12px 14px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+    .chat-input-box {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 11px 14px;
+      padding: 8px 10px;
+      background: var(--surface);
+      box-shadow: var(--shadow-xs);
+      transition: border-color 0.12s, box-shadow 0.12s;
     }
-    .drawer-content { display: none; margin-top: 10px; }
-    .drawer-content.open { display: block; }
-    .drawer-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-    .drawer-tabs button.active { background: var(--navy); color: #fff; border-color: var(--navy); }
-    .tab-pane { display: none; }
-    .tab-pane.open { display: block; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); }
-    th { background: #f8fafc; color: var(--muted); font-weight: 600; }
-    .rpa-log {
-      background: #0f172a;
-      color: #e2e8f0;
-      border-radius: 8px;
-      padding: 10px;
-      font-family: Consolas, monospace;
+    .chat-input-box:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    }
+    .composer-quote {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      background: #F3F4F6;
+      border-radius: 9px;
+      padding: 7px 9px 7px 10px;
+      max-width: 100%;
+    }
+    .composer-quote.show { display: flex; }
+    .cq-bar {
+      width: 3px;
+      align-self: stretch;
+      min-height: 16px;
+      border-radius: 99px;
+      background: #CBD5E1;
+      flex-shrink: 0;
+    }
+    .cq-text {
+      flex: 1;
+      min-width: 0;
       font-size: 12px;
-      white-space: pre-wrap;
-      max-height: 220px;
-      overflow-y: auto;
+      color: var(--ink-2);
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
     }
-    img.shot { max-width: 100%; border-radius: 8px; border: 1px solid var(--border); margin-top: 8px; }
+    .cq-close {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1;
+      padding: 0;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .cq-close:hover { background: #E5E7EB; color: var(--ink); }
+    .composer-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .chat-input-box input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      box-shadow: none !important;
+      padding: 5px 2px;
+      font-size: 12.5px;
+      min-width: 0;
+    }
 
     /* Settings Modal */
     .modal-mask {
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(15, 23, 42, 0.45);
-      z-index: 50;
+      background: rgba(15, 23, 42, 0.36);
+      backdrop-filter: blur(2px);
+      z-index: 60;
       align-items: center;
       justify-content: center;
       padding: 16px;
     }
     .modal-mask.open { display: flex; }
     .modal {
-      background: #fff;
-      border-radius: 12px;
-      padding: 18px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px 22px;
       width: 100%;
-      max-width: 480px;
+      max-width: 490px;
+      max-height: 92vh;
+      overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      box-shadow: 0 12px 32px rgba(0,0,0,0.2);
+      gap: 13px;
+      box-shadow: var(--shadow-md);
     }
-    .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+    .field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); font-weight: 500; }
+    .modal-divider { border: none; border-top: 1px solid var(--border-subtle); }
+
+    /* Responsive Adjustments */
+    @media (max-width: 1360px) {
+      .tb-sub { display: none; }
+      .topbar { padding: 0 16px; gap: 8px; }
+    }
+    @media (max-width: 1220px) {
+      :root { --sidebar-w: 192px; --chat-w: 312px; }
+      .topbar { height: auto; min-height: var(--topbar-h); padding: 8px 16px; flex-wrap: wrap; }
+      .tb-left { flex: 1 1 auto; }
+      .tb-right { flex-wrap: wrap; }
+      .main-scroll { padding: 16px 18px 28px; }
+    }
+    @media (max-width: 1020px) {
+      .app-shell {
+        grid-template-columns: 184px minmax(0, 1fr) 0px;
+      }
+      .chat-pane {
+        position: fixed;
+        right: 0;
+        top: 0;
+        bottom: 0;
+        width: min(350px, 92vw);
+        box-shadow: -8px 0 30px rgba(15, 23, 42, 0.14);
+        z-index: 45;
+      }
+      .app-shell.chat-collapsed .chat-pane { transform: translateX(100%); }
+    }
+    @media (max-width: 720px) {
+      body { overflow: auto; }
+      .app-shell {
+        grid-template-columns: 1fr;
+        height: auto;
+        min-height: 100vh;
+        overflow: visible;
+      }
+      .sidebar {
+        height: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+      .sb-nav { flex-direction: row; overflow-x: auto; padding-bottom: 8px; }
+      .sb-section-lbl, .sb-spacer, .sb-footer { display: none; }
+      .center-col { height: auto; overflow: visible; }
+      .topbar { padding: 10px 14px; height: auto; flex-wrap: wrap; }
+      .main-scroll { overflow: visible; padding: 14px; }
+    }
   </style>
 </head>
 <body>
-<div class="wrap">
+<div class="app-shell" id="appShell">
 
-  <!-- 1. Clean Top Bar -->
-  <div class="topbar">
-    <div class="brand">
-      <h1>AI 经营全自动助手</h1>
-      <div class="sub" id="sourceSub">懂玩法流程 · 实时对话给选择 · 一键自动帮干活</div>
+  <!-- 1. Left Precision Sidebar -->
+  <aside class="sidebar">
+    <div class="sb-brand">
+      <div class="brand-mark">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M12 3L4 7.5v9L12 21l8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>
+      </div>
+      <span class="brand-name">AI 经营助手</span>
+      <span class="brand-ver mono">v3.7</span>
     </div>
-    <div class="controls">
-      <span class="pill"><span class="dot" id="cdpDot"></span><span id="cdpTxt">检测游戏连接中</span></span>
-      <button class="btn-amber btn-sm" id="launchEdgeBtn" onclick="launchControlledEdge()">启动受控 Edge</button>
-      <span class="pill"><span class="dot" id="llmDot"></span><span id="llmTxt">本地 AI 参谋</span></span>
-      <select id="topSceneSel" title="切换在线演示场景" onchange="syncState(this.value)" style="display:none;">
-        <option value="r1_standard">演示: 第1个月开局</option>
-        <option value="demo_r2">演示: 第2个月实战</option>
-      </select>
-      <select id="horizonSel" title="本局总经营时长" onchange="syncState('auto')">
-        <option value="12">按 12 个月经营（1年）</option>
-        <option value="24">按 24 个月经营（2年）</option>
-        <option value="18">按 18 个月经营</option>
-      </select>
-      <label class="pill" style="cursor:pointer;" title="连接游戏后每15秒自动刷新状态监控">
-        <input type="checkbox" id="autoPollChk" onchange="toggleAutoPoll()" style="margin:0;" />
-        <span>自动监控</span>
-      </label>
-      <button class="btn-green" id="syncBtn" onclick="syncState('auto')">同步游戏状态</button>
-      <button class="btn-dark btn-sm" onclick="openSettings()">设置</button>
+
+    <div class="sb-section-lbl">工作台</div>
+    <nav class="sb-nav" aria-label="主导航">
+      <button class="nav-item active" id="nav-workbench" onclick="switchView('workbench')">
+        <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span class="nav-txt">本月作战室</span>
+        <span class="nav-badge" id="navBadgeWorkbench">0</span>
+      </button>
+      <button class="nav-item" id="nav-strategy" onclick="switchView('strategy')">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M16.24 7.76l-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z"/></svg>
+        <span class="nav-txt">战略 AI 沙盘</span>
+        <span class="nav-badge" id="navBadgeStrategy" style="display:none;">50万+</span>
+      </button>
+      <button class="nav-item" id="nav-monitor" onclick="switchView('monitor')">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+        <span class="nav-txt">企业监控与订单</span>
+        <span class="nav-badge" id="navBadgeMonitor" style="display:none;">0</span>
+      </button>
+      <button class="nav-item" id="nav-rpa" onclick="switchView('rpa')">
+        <svg class="ico" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+        <span class="nav-txt">自动执行与日志</span>
+      </button>
+    </nav>
+
+    <div class="sb-spacer"></div>
+
+    <div class="sb-footer">
+      <div class="status-row" title="游戏实时连接状态">
+        <span class="dot" id="cdpDot"></span>
+        <span id="cdpTxt">检测游戏连接中</span>
+      </div>
+      <div class="status-row" title="大模型规划引擎状态" style="cursor:pointer;" onclick="openSettings()">
+        <span class="dot" id="llmDot"></span>
+        <span id="llmTxt">本地 AI 参谋</span>
+      </div>
+      <button class="nav-item" onclick="openSettings()" style="padding:7px 9px;font-size:12.2px;">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span class="nav-txt">系统与模型设置</span>
+      </button>
+      <div class="sb-links">
+        <a href="/docs" target="_blank">API Docs</a>
+        <span>·</span>
+        <a href="/health" target="_blank">Health</a>
+        <span>·</span>
+        <a href="/api/v3/rules" target="_blank">Rules</a>
+      </div>
     </div>
-  </div>
+  </aside>
 
-  <!-- 2. Two-Column Copilot Workspace -->
-  <div class="copilot-grid">
-
-    <!-- LEFT COLUMN: Status + 3 Clear Strategy Choices + Monthly Step-by-Step Auto Actions -->
-    <div class="left-col">
-      <div class="panel">
-        <div class="panel-head">
-          <h2>当前公司状况 &amp; 全方位监控</h2>
-          <span class="badge b-blue" id="safeBadge">资金检查中</span>
+  <!-- 2. Center Workspace Column -->
+  <div class="center-col">
+    <header class="topbar">
+      <div class="tb-left">
+        <div class="tb-title-wrap">
+          <div class="tb-heading" id="viewHeading">本月作战室</div>
+          <div class="tb-sub" id="sourceSub">懂玩法流程 · 决策优先 · 一键自动执行</div>
         </div>
-        <div class="metrics" id="metricsRow"></div>
-        <div class="alerts-box" id="alertsBox"></div>
-        <div class="monitor-grid" id="monitorGrid"></div>
-        <div id="coordBox" style="margin-top:8px;"></div>
-        <div class="tip-banner" id="monthlyTipBox">正在读取本月玩法提醒...</div>
+        <span class="badge b-blue" id="safeBadge">资金检查中</span>
       </div>
 
-      <div class="panel">
-        <div class="panel-head">
-          <h2>AI 为你挑选的经营方案（点击即可切换）</h2>
-          <button class="btn-ghost btn-sm" id="toggleAllStratBtn" onclick="toggleAllStrategies()">显示全部方案</button>
-        </div>
-        <div class="strat-grid" id="stratGrid"></div>
+      <div class="tb-right">
+        <select class="tb-select" id="topSceneSel" title="切换在线演示场景" onchange="syncState(this.value)" style="display:none;">
+          <option value="r1_standard">演示：第1月开局</option>
+          <option value="demo_r2">演示：第2月实战</option>
+        </select>
+        <select class="tb-select" id="horizonSel" title="本局总经营时长" onchange="syncState('auto')">
+          <option value="12">12 个月经营</option>
+          <option value="18">18 个月经营</option>
+          <option value="24">24 个月经营</option>
+        </select>
+        <button class="btn-indigo-soft btn-sm" id="launchEdgeBtn" onclick="launchControlledEdge()">启动受控 Edge</button>
+        <label class="toggle-pill" title="连接游戏后每15秒自动刷新状态">
+          <input type="checkbox" id="autoPollChk" onchange="toggleAutoPoll()" />
+          <span>自动监控</span>
+        </label>
+        <button class="btn-primary" id="syncBtn" onclick="syncState('auto')">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+          <span>同步游戏状态</span>
+        </button>
+        <button class="btn-ghost" id="toggleChatBtn" onclick="toggleChatDrawer()" title="展开/收起右侧 AI 副驾">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>AI 副驾</span>
+        </button>
       </div>
+    </header>
 
-      <div class="panel">
-        <div class="panel-head">
-          <h2 id="turnTitle">本月操作清单（按顺序执行）</h2>
-          <span style="font-size:11.5px;color:var(--muted);" id="burnSummary"></span>
+    <main class="main-scroll">
+
+      <!-- VIEW 1: 本月作战室 (Default Decision-First Workbench) -->
+      <section class="view-pane active" id="view-workbench">
+        <div class="kpi-grid" id="metricsRow"></div>
+
+        <div class="north-star" id="wbStratStrip"></div>
+
+        <div class="alerts-stack" id="alertsBox"></div>
+        <div class="tip-line" id="monthlyTipBox">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" style="margin-top:2px;color:var(--accent);"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span id="monthlyTipTxt">正在读取本月玩法提醒...</span>
         </div>
-        <div class="auto-bar">
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <button class="btn-green" onclick="runAutoTurn(false)">一键全自动执行本月</button>
-            <button class="btn-ghost btn-sm" onclick="runAutoTurn(true)">预览本月托管计划</button>
-            <button class="btn-ghost btn-sm" onclick="quoteCurrentPlan()">💬 引用方案问 AI</button>
-            <button class="btn-ghost btn-sm" onclick="runSkill('skill_advance_round', {}, false, true)">进入下个月</button>
+
+        <div id="focusSpotlight"></div>
+
+        <div class="card">
+          <div class="card-body">
+            <div class="card-head">
+              <div class="card-title" id="turnTitle">本月操作清单</div>
+              <span class="card-sub tnum" id="burnSummary"></span>
+            </div>
+
+            <div class="toolbar-row">
+              <div class="toolbar-btns">
+                <button class="btn-emerald" onclick="runAutoTurn(false)">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                  <span>一键全自动执行本月</span>
+                </button>
+                <button class="btn-ghost btn-sm" onclick="runAutoTurn(true)">预览托管计划</button>
+                <button class="btn-ghost btn-sm" onclick="quoteCurrentPlan()">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                  <span>引用方案问 AI</span>
+                </button>
+                <button class="btn-ghost btn-sm" onclick="runSkill('skill_advance_round', {}, false, true)">进入下个月</button>
+              </div>
+              <span class="toolbar-hint">仅执行「必做」项；选做项默认跳过需先核对风险</span>
+            </div>
+
+            <div class="domain-tabs" id="domainTabs"></div>
+            <div class="act-list" id="actionsList"></div>
           </div>
-          <span style="font-size:11.5px;color:var(--muted);">提示：「一键全自动」仅执行上方「必做」项，选做项默认跳过需阅读风险提示后单独点击执行；「预览」绝不点击游戏</span>
         </div>
-        <div class="act-list" id="actionsList"></div>
-      </div>
-    </div>
+      </section>
 
-    <!-- RIGHT COLUMN: Sticky Always-On Conversational AI Teammate -->
-    <div class="right-col">
-      <div class="panel chat-panel">
-        <div class="panel-head">
-          <h2>AI 队友实时对话（懂规则 · 给选择 · 直接执行）</h2>
-          <span class="badge b-ok" id="chatModeBadge">随问随答</span>
-        </div>
-        <div class="chips">
-          <span class="chip" onclick="sendQuick('本月我先干什么？具体流程是什么？')">本月先干什么？</span>
-          <span class="chip" onclick="sendQuick('给我对比几个经营方案怎么选？')">给我几个方案选</span>
-          <span class="chip" onclick="sendQuick('我想贷款24万划算吗？')">贷款24万划算吗？</span>
-          <span class="chip" onclick="sendQuick('产线红灯不生产或电商库存为0怎么解决？')">产线红灯怎么办？</span>
-          <span class="chip" onclick="sendQuick('现在钱够不够下个月开支？要贷款或借钱吗？')">钱够不够要贷款吗？</span>
-        </div>
-        <div class="chat-log" id="chatLog"></div>
-        <div class="chat-input-row">
-          <input type="text" id="chatIn" placeholder="直接下指令或提问，如：帮我贷款24万 / 招2个研发 / 升级公司 / 本月该干什么" onkeydown="if(event.key==='Enter')sendChat()" />
-          <button class="btn-blue" onclick="sendChat()">发送</button>
-        </div>
-      </div>
-    </div>
+      <!-- VIEW 2: 战略 AI 沙盘 & 方案对比 -->
+      <section class="view-pane" id="view-strategy">
+        <div class="card">
+          <div class="card-body">
+            <div class="card-head">
+              <div>
+                <div class="card-title">
+                  <svg class="ico" viewBox="0 0 24 24" style="color:var(--accent);"><circle cx="12" cy="12" r="9"/><path d="M16.24 7.76l-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z"/></svg>
+                  <span>战略 AI · 目标产品与市场部署沙盘</span>
+                </div>
+                <div class="card-sub" style="margin-top:2px;">选择目标产品线或待开发市场，实时解析前置依赖链并生成全周期每轮部署攻略</div>
+              </div>
+              <span class="badge b-blue" id="stratFeasBadge">智能测算中</span>
+            </div>
 
+            <div class="strat-toolbar">
+              <div class="strat-field">
+                <label for="spTypeSel">目标产品类型</label>
+                <select id="spTypeSel" onchange="onStrategicTypeChange()">
+                  <option value="auto">智能推荐（12月冲赚超50万）</option>
+                  <option value="shell">外壳系（201/202 · 零研发快周转）</option>
+                  <option value="hub">中枢系（203/204/205 · 中高毛利）</option>
+                  <option value="robot">机器人系（301/302/303 · 高单价）</option>
+                </select>
+              </div>
+              <div class="strat-field">
+                <label for="spProdSel">具体主打产品</label>
+                <select id="spProdSel">
+                  <option value="auto">按类型自动选最优</option>
+                </select>
+              </div>
+              <div class="strat-field">
+                <label for="spMktSel">目标开发市场</label>
+                <select id="spMktSel">
+                  <option value="auto">按产品自动配套</option>
+                </select>
+              </div>
+              <button class="btn-primary" style="height:34px;padding:0 16px;" onclick="applyStrategicPlan()">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
+                <span>生成战略部署</span>
+              </button>
+            </div>
+
+            <div class="kpi-grid" id="spKpis"></div>
+            <div class="prereq-strip" id="spPrereqs"></div>
+
+            <div class="card-head" style="margin-top:2px;">
+              <span style="font-size:12.5px;font-weight:650;color:var(--ink);">全周期每轮战略部署路线图（当前回合高亮）</span>
+              <button class="btn-ghost btn-sm" id="toggleRoadmapBtn" onclick="toggleRoadmap()">收起路线图</button>
+            </div>
+            <div class="roadmap-wrap" id="spRoadmapWrap"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-body">
+            <div class="card-head">
+              <div>
+                <div class="card-title">经营方案对比与切换</div>
+                <div class="card-sub" style="margin-top:2px;">点击任意方案卡片即可切换本月作战清单与资金护栏</div>
+              </div>
+              <button class="btn-ghost btn-sm" id="toggleAllStratBtn" onclick="toggleAllStrategies()">显示全部方案</button>
+            </div>
+            <div class="strat-grid" id="stratGrid"></div>
+          </div>
+        </div>
+
+        <div class="card" id="benchCard">
+          <div class="card-body">
+            <div class="card-head">
+              <div class="card-title">净资产轨迹与周期基准跑分</div>
+              <button class="btn-ghost btn-sm" onclick="loadBenchmark()">加载 12个月 vs 24个月 跑分对比</button>
+            </div>
+            <div id="svgChart"></div>
+            <div id="benchBox"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: 企业监控与订单 -->
+      <section class="view-pane" id="view-monitor">
+        <div class="monitor-grid" id="monitorGrid"></div>
+        <div id="coordBox"></div>
+
+        <div class="card" id="ordersCard">
+          <div class="card-body">
+            <div class="card-head">
+              <div class="card-title">在手与待接订单利润评分</div>
+              <span class="card-sub">按现货覆盖、在产进度、交期安全与违约风险实时评估</span>
+            </div>
+            <div style="overflow-x:auto;">
+              <table class="data-tbl">
+                <thead>
+                  <tr>
+                    <th>客户 / 订单号</th>
+                    <th>状态</th>
+                    <th>商品与库存</th>
+                    <th style="text-align:right;">货款</th>
+                    <th style="text-align:right;">预估净利</th>
+                    <th>备货率</th>
+                    <th>剩期</th>
+                    <th>建议</th>
+                  </tr>
+                </thead>
+                <tbody id="ordersTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" id="diagCard">
+          <div class="card-body">
+            <div class="card-head">
+              <div class="card-title">前置条件体检报告</div>
+              <span class="card-sub">升级 / 市场准入 / 可立项研发检查</span>
+            </div>
+            <div id="diagBox" style="font-size:12.5px;line-height:1.8;color:var(--ink-2);"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: 自动执行与日志 -->
+      <section class="view-pane" id="view-rpa">
+        <div class="card">
+          <div class="card-body">
+            <div class="card-head">
+              <div>
+                <div class="card-title">自动化执行与审计日志</div>
+                <div class="card-sub mono" style="margin-top:2px;">logs/rpa_actions.jsonl</div>
+              </div>
+              <div class="toolbar-btns">
+                <button class="btn-emerald btn-sm" onclick="runAutoTurn(false)">一键全自动执行本月</button>
+                <button class="btn-ghost btn-sm" onclick="runAutoTurn(true)">零点击预览托管</button>
+                <button class="btn-ghost btn-sm" onclick="loadRpaLogs()">刷新历史日志</button>
+              </div>
+            </div>
+            <div class="rpa-log" id="rpaLog">还没有运行自动操作。点击「一键全自动执行本月」或任意步骤的「自动执行」，实时执行日志与画面截图会显示在这里。</div>
+            <div id="rpaShotWrap"></div>
+          </div>
+        </div>
+      </section>
+
+    </main>
   </div>
 
-  <!-- 3. Collapsible Details Drawer (Hidden by Default) -->
-  <div class="drawer-wrap">
-    <div class="panel-head">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <button class="btn-ghost btn-sm" id="drawerToggleBtn" onclick="toggleDetailsDrawer()">展开详细数据与执行画面 ▼</button>
-        <span style="font-size:12px;color:var(--muted);">包含：在手订单利润打分、前置条件体检、12/24个月净资产曲线对比、自动操作日志与截图</span>
+  <!-- 3. Right Persistent AI Copilot Drawer -->
+  <aside class="chat-pane" aria-label="AI 经营副驾">
+    <div class="chat-head">
+      <div class="chat-head-left">
+        <svg class="ico" viewBox="0 0 24 24" style="color:var(--accent);"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
+        <span>AI 经营副驾</span>
+        <span class="badge b-ok" id="chatModeBadge">随问随答</span>
+      </div>
+      <button class="btn-subtle btn-icon btn-sm" onclick="toggleChatDrawer()" title="收起副驾">
+        <svg class="ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <div class="chat-chips">
+      <span class="chip" onclick="sendQuick('本月我先干什么？具体流程是什么？')">本月先干什么？</span>
+      <span class="chip" onclick="sendQuick('给我对比几个经营方案怎么选？')">方案对比</span>
+      <span class="chip" onclick="sendQuick('我想贷款24万划算吗？')">贷款24万划算吗？</span>
+      <span class="chip" onclick="sendQuick('产线红灯不生产或电商库存为0怎么解决？')">产线红灯怎么办？</span>
+      <span class="chip" onclick="sendQuick('现在钱够不够下个月开支？要贷款或借钱吗？')">资金够不够？</span>
+    </div>
+
+    <div class="chat-log" id="chatLog"></div>
+
+    <div class="chat-input-area">
+      <div class="chat-input-box">
+        <div class="composer-quote" id="composerQuote">
+          <span class="cq-bar"></span>
+          <span class="cq-text" id="composerQuoteTxt"></span>
+          <button type="button" class="cq-close" onclick="clearComposerQuote()" title="取消引用">×</button>
+        </div>
+        <div class="composer-row">
+          <input type="text" id="chatIn" placeholder="输入指令或提问，如：贷款24万" onkeydown="onChatKeyDown(event)" />
+          <button class="btn-primary btn-sm" onclick="sendChat()" style="padding:0 12px;">发送</button>
+        </div>
       </div>
     </div>
-    <div class="drawer-content" id="drawerContent">
-      <div class="drawer-tabs">
-        <button class="btn-ghost btn-sm active" onclick="switchTab('orders', this)">在手订单评分</button>
-        <button class="btn-ghost btn-sm" onclick="switchTab('diag', this)">前置条件体检</button>
-        <button class="btn-ghost btn-sm" onclick="switchTab('bench', this)">净资产曲线与对比</button>
-        <button class="btn-ghost btn-sm" onclick="switchTab('rpa', this)">自动执行日志与截图</button>
-      </div>
-
-      <div id="tab-orders" class="tab-pane open" style="overflow-x:auto;">
-        <table>
-          <thead><tr><th>客户/订单号</th><th>状态</th><th>商品与库存</th><th>货款</th><th>预估净利</th><th>备货率</th><th>剩期</th><th>建议</th></tr></thead>
-          <tbody id="ordersTbody"></tbody>
-        </table>
-      </div>
-
-      <div id="tab-diag" class="tab-pane">
-        <div id="diagBox" style="font-size:12.5px;line-height:1.75;"></div>
-      </div>
-
-      <div id="tab-bench" class="tab-pane">
-        <div id="svgChart" style="margin-bottom:10px;"></div>
-        <div style="margin-bottom:8px;">
-          <button class="btn-blue btn-sm" onclick="loadBenchmark()">加载 12个月 vs 24个月 全部方案跑分对比</button>
-        </div>
-        <div id="benchBox"></div>
-      </div>
-
-      <div id="tab-rpa" class="tab-pane">
-        <div style="margin-bottom:8px;display:flex;gap:8px;align-items:center;">
-          <button class="btn-ghost btn-sm" onclick="loadRpaLogs()">加载历史执行日志</button>
-          <span style="font-size:11px;color:var(--muted);">服务端日志：logs/rpa_actions.jsonl</span>
-        </div>
-        <div class="rpa-log" id="rpaLog">还没有运行自动操作。点击左侧「一键自动执行本月托管」或任意步骤的「帮我自动做」，结果会显示在这里。</div>
-        <div id="rpaShotWrap"></div>
-      </div>
-    </div>
-  </div>
-
-  <div style="text-align:center;font-size:11.5px;color:var(--muted);padding:4px 0 10px;">
-    <span>AI 经营全自动助手 · Web API &amp; 展示入口：</span>
-    <a href="/docs" target="_blank" style="color:var(--blue);text-decoration:none;">API 接口文档 (/docs)</a> ｜
-    <a href="/health" target="_blank" style="color:var(--blue);text-decoration:none;">服务健康检查 (/health)</a> ｜
-    <a href="/api/v3/rules" target="_blank" style="color:var(--blue);text-decoration:none;">规则知识库 (/api/v3/rules)</a> ｜
-    <a href="/api/v3/demo/scenarios" target="_blank" style="color:var(--blue);text-decoration:none;">演示场景 (/api/v3/demo/scenarios)</a>
-  </div>
+  </aside>
 
 </div>
 
-<!-- Settings Modal (API Key & Practice Mode Switcher) -->
+<!-- Settings Modal -->
 <div class="modal-mask" id="settingsMask" onclick="if(event.target===this)closeSettings()">
   <div class="modal">
-    <div class="panel-head">
-      <h2>助手设置与练习场景</h2>
+    <div class="card-head">
+      <div class="card-title">系统设置与大模型配置</div>
       <button class="btn-ghost btn-sm" onclick="closeSettings()">关闭</button>
     </div>
+
     <div class="field">
-      <span>数据来源（没开游戏时可切换本地练习场景体验）</span>
+      <span>数据来源（没开游戏时可切换本地练习场景）</span>
       <select id="sceneSel">
-        <option value="auto">自动检测（连上游戏用实盘，没开游戏用第1个月练习）</option>
+        <option value="auto">自动检测（连上游戏用实盘，否则第1月练习）</option>
         <option value="live_cdp">仅使用已打开的游戏浏览器实盘</option>
         <option value="r1_standard">练习场景：全新第 1 个月开局</option>
         <option value="demo_r2">练习场景：第 2 个月带在手订单实战</option>
       </select>
     </div>
+
     <div class="field">
       <span>经营风险偏好</span>
       <select id="riskSel">
-        <option value="balanced">均衡推荐（兼顾赚钱与资金安全）</option>
+        <option value="balanced">均衡推荐（兼顾利润与资金安全）</option>
         <option value="conservative">保守稳健（优先防断链与低风险）</option>
         <option value="aggressive">激进冲榜（优先追求最高期末净资产）</option>
       </select>
     </div>
-    <details style="font-size:12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:7px 10px;">
-      <summary style="cursor:pointer;font-weight:600;color:var(--navy);">导入自定义企业状态快照 JSON（公网展示可用）</summary>
+
+    <details style="font-size:12px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:8px 11px;">
+      <summary style="cursor:pointer;font-weight:600;color:var(--ink);">导入自定义企业状态快照 JSON</summary>
       <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
-        <textarea id="importJsonIn" rows="4" placeholder="粘贴标准 GlobalState 或游戏缓存快照 JSON..." style="width:100%;font-family:Consolas,monospace;font-size:11.5px;border:1px solid var(--border);border-radius:6px;padding:6px;"></textarea>
+        <textarea id="importJsonIn" rows="4" placeholder="粘贴标准 GlobalState 或游戏缓存快照 JSON..." class="mono" style="width:100%;font-size:11.5px;"></textarea>
         <button class="btn-ghost btn-sm" type="button" onclick="importStateJson()">导入并立即重算方案</button>
       </div>
     </details>
-    <hr style="border:none;border-top:1px solid var(--border);" />
+
+    <hr class="modal-divider" />
+
     <div class="field">
-      <span>大模型服务商预设（选好后只需填 API Key）</span>
+      <span>大模型服务商预设</span>
       <select id="providerSel" onchange="applyProviderPreset()">
         <option value="deepseek">DeepSeek（deepseek-flash / deepseek-v4-pro）</option>
-        <option value="zhipu">智谱 GLM-4-Flash（推荐 · 免费额度多）</option>
+        <option value="zhipu">智谱 GLM-4-Flash（免费额度充足）</option>
         <option value="qwen">通义千问 Qwen（qwen-plus）</option>
         <option value="moonshot">Moonshot Kimi（moonshot-v1-8k）</option>
         <option value="siliconflow">硅基流动 SiliconFlow（DeepSeek-V3）</option>
@@ -580,23 +1687,29 @@
         <option value="custom">自定义兼容 OpenAI 接口</option>
       </select>
     </div>
+
     <div class="field">
       <span>API Key <small id="savedKeyHint" style="color:var(--green);"></small></span>
       <input type="password" id="apiKeyIn" placeholder="填入 sk-...（已保存则留空即可保留）" />
     </div>
+
     <div class="field">
       <span>接口地址 Base URL</span>
       <input type="text" id="baseUrlIn" value="https://api.deepseek.com" />
     </div>
+
     <div class="field">
       <span>模型名称</span>
       <input type="text" id="modelIn" value="deepseek-flash" />
     </div>
-    <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--navy);cursor:pointer;">
-      <input type="checkbox" id="llmPlanChk" checked />
-      <span>由大模型主导规划与行动清单重排（本地防破产风控兜底）</span>
+
+    <label style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink-2);cursor:pointer;">
+      <input type="checkbox" id="llmPlanChk" checked style="accent-color:var(--accent);" />
+      <span>由大模型主导规划与清单重排（本地防破产风控兜底）</span>
     </label>
+
     <div id="llmTestStatus" style="font-size:11.5px;min-height:16px;color:var(--muted);"></div>
+
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
       <div style="display:flex;gap:6px;">
         <button class="btn-ghost btn-sm" type="button" onclick="testLLM()">测试连通性</button>
@@ -604,7 +1717,7 @@
       </div>
       <div style="display:flex;gap:8px;">
         <button class="btn-ghost" onclick="closeSettings()">取消</button>
-        <button class="btn-blue" onclick="saveSettings()">保存并刷新</button>
+        <button class="btn-primary" onclick="saveSettings()">保存并刷新</button>
       </div>
     </div>
   </div>
@@ -613,16 +1726,43 @@
 <script>
 let STATE = null;
 let SHOW_ALL_STRATS = false;
+let ACTIVE_DOMAIN_TAB = 'all';
+let ACTIVE_VIEW = 'workbench';
+let SHOW_ROADMAP = true;
 let CHAT_HIST = [];
 let CHAT_BOOTED = false;
+let LAST_STRAT_SIG = '';
+let ACTIVE_QUOTE = null;
+
+const VIEW_TITLES = {
+  workbench: '本月作战室',
+  strategy: '战略 AI 沙盘',
+  monitor: '企业监控与订单',
+  rpa: '自动执行与日志',
+};
+
+const SVG_ICONS = {
+  production: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M2 20h20"/><path d="M5 20V8l5 3V8l5 3V4l4 2v14"/></svg>',
+  market: '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>',
+  finance_hr: '<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>',
+  rd_infra: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6.5L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9.5V3"/></svg>',
+  star: '<svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+  alert: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  check: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+  compass: '<svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M16.24 7.76l-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z"/></svg>',
+  box: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',
+  users: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  file: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
+  spark: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>',
+};
 
 const STRAT_PLAIN_DESC = {
-  shell_steady: "稳健起步，先用全自动外壳线快速回本赚现金，几乎零风险",
-  hub_leverage: "前两期借 1% 创业低息贷上中枢大产线，单产净利翻倍",
-  seasonal_arbitrage: "紧盯 3/9 月 AF 低价窗囤料与招标溢价单",
-  dual_upgrade: "冲 3 车间组装整机，需较长周期回本",
-  hybrid_ec: "外壳+清扫组合并开通淘淘网电商清理余货",
-  baseline_builtin_ai: "用于对照：游戏自带 AI 托管的预期表现",
+  shell_steady: "R1锁1%创业贷开建双大型外壳线，Lv.3扩第3线冲12月净赚50万+",
+  hub_leverage: "双外壳线造血保底，R3起补研发并切入大型中枢线拉升毛利",
+  seasonal_arbitrage: "外壳三线底座 + 3/9月AF低价铁路囤料与偶数月招标溢价",
+  dual_upgrade: "双外壳造血→研发+解锁市场链→Lv.3机器人组装线",
+  hybrid_ec: "双外壳线B2B满负荷 + 淘淘网电商清尾货",
+  baseline_builtin_ai: "对照组：游戏自带静态阈值 AI 的预期表现",
 };
 
 const fmt = (n) => {
@@ -630,8 +1770,32 @@ const fmt = (n) => {
   return '¥' + Math.round(Number(n)).toLocaleString('zh-CN');
 };
 
-function isLiveExec() {
-  return false;
+function escapeHtml(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function switchView(viewId) {
+  ACTIVE_VIEW = viewId;
+  document.querySelectorAll('.view-pane').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.sb-nav .nav-item').forEach(el => el.classList.remove('active'));
+  const pane = document.getElementById('view-' + viewId);
+  const nav = document.getElementById('nav-' + viewId);
+  if (pane) pane.classList.add('active');
+  if (nav) nav.classList.add('active');
+  const h = document.getElementById('viewHeading');
+  if (h) h.textContent = VIEW_TITLES[viewId] || '本月作战室';
+  const sc = document.querySelector('.main-scroll');
+  if (sc) sc.scrollTop = 0;
+}
+
+function toggleChatDrawer() {
+  const shell = document.getElementById('appShell');
+  shell.classList.toggle('chat-collapsed');
 }
 
 async function api(url, method = 'GET', body = null) {
@@ -647,15 +1811,15 @@ function renderAll(d) {
   STATE = d;
   document.getElementById('horizonSel').value = String(d.total_rounds || 12);
   document.getElementById('riskSel').value = d.risk_style || 'balanced';
-  document.getElementById('sourceSub').textContent = `${d.source_label || '模拟练习模式'} · 懂玩法流程 · 实时给选择`;
+  document.getElementById('sourceSub').textContent = `${d.source_label || '模拟练习模式'} · 决策优先 · 实时规划`;
 
   const isCloud = d.deploy_mode === 'cloud';
   const cdpOk = !!(d.cdp && d.cdp.connected && d.cdp.sim_found);
   document.getElementById('cdpDot').className = 'dot ' + (cdpOk ? 'ok' : (isCloud ? 'ok' : 'warn'));
   document.getElementById('cdpTxt').textContent = isCloud
-    ? '🌐 Web 在线展示模式'
-    : (cdpOk ? '已连接游戏' : (d.cdp && d.cdp.connected ? '待登录游戏页' : '模拟练习模式'));
-  document.getElementById('launchEdgeBtn').style.display = (cdpOk || isCloud) ? 'none' : 'inline-block';
+    ? 'Web 在线展示模式'
+    : (cdpOk ? '已连接实时游戏' : (d.cdp && d.cdp.connected ? '待登录游戏页' : '模拟练习模式'));
+  document.getElementById('launchEdgeBtn').style.display = (cdpOk || isCloud) ? 'none' : 'inline-flex';
   const topScene = document.getElementById('topSceneSel');
   if (topScene) {
     topScene.style.display = isCloud ? 'inline-block' : 'none';
@@ -664,7 +1828,7 @@ function renderAll(d) {
 
   const llmOk = d.llm && d.llm.enabled;
   document.getElementById('llmDot').className = 'dot ' + (llmOk ? 'ok' : 'warn');
-  document.getElementById('llmTxt').textContent = llmOk ? `大模型: ${d.llm.model}` : '未接大模型（点设置配置）';
+  document.getElementById('llmTxt').textContent = llmOk ? `大模型: ${d.llm.model}` : '未接大模型（点设置）';
 
   const gs = d.global_state || {};
   const comp = gs.company || {};
@@ -676,26 +1840,81 @@ function renderAll(d) {
   const safeBadge = document.getElementById('safeBadge');
   const isCrit = sm.overall_status === 'critical' || Number(comp.cash || 0) <= 0;
   safeBadge.className = 'badge ' + (isCrit ? 'b-red' : (tp.cash_safe_for_next_round ? 'b-ok' : 'b-warn'));
-  safeBadge.textContent = isCrit
-    ? `高危预警（可撑 ${burn.runway_months ?? 0} 个月）`
-    : (tp.cash_safe_for_next_round
-      ? `资金安全（操作后预计余 ${fmt(tp.projected_cash_after_plan)}）`
-      : `资金偏紧（操作后仅余 ${fmt(tp.projected_cash_after_plan)}）`);
+  safeBadge.innerHTML = `<span class="dot ${isCrit ? 'red' : (tp.cash_safe_for_next_round ? 'ok' : 'warn')}" style="width:6px;height:6px;box-shadow:none;"></span>` +
+    (isCrit
+      ? `高危预警（撑 ${burn.runway_months ?? 0} 月）`
+      : (tp.cash_safe_for_next_round
+        ? `资金安全 · 预计余 ${fmt(tp.projected_cash_after_plan)}`
+        : `资金偏紧 · 预计余 ${fmt(tp.projected_cash_after_plan)}`));
 
   const metrics = [
-    { k: '当前时间', v: `第 ${comp.period || 1} 个月`, s: `${comp.month_of_year || 1} 月 · 共 ${d.total_rounds} 个月` },
+    { k: '当前时间', v: `第 ${comp.period || 1} 月`, s: `${comp.month_of_year || 1} 月 · 共 ${d.total_rounds} 个月` },
     { k: '可用现金', v: fmt(comp.cash), s: `月烧 ${fmt(burn.monthly_operating_burn || burn.total_next_burn)} · 撑 ${burn.runway_months ?? '-'} 月` },
     { k: '公司规模', v: `Lv.${comp.level || 1} 企业`, s: `${comp.max_workshops || 1} 车间 · 上限 ${comp.max_staff || 10} 人` },
-    { k: '仓库与授信', v: `${comp.warehouse_free ?? '-'} 空位`, s: `可借额度 ${fmt(loans.remaining_quota)} · 声誉 ${comp.glory || 0}` },
+    { k: '仓库与授信', v: `${comp.warehouse_free ?? '-'} 空位`, s: `可借 ${fmt(loans.remaining_quota)} · 声誉 ${comp.glory || 0}` },
   ];
   document.getElementById('metricsRow').innerHTML = metrics.map(m =>
-    `<div class="metric"><div class="k">${m.k}</div><div class="v">${m.v}</div><div class="s">${m.s}</div></div>`
+    `<div class="kpi-tile"><div class="kpi-label">${m.k}</div><div class="kpi-val">${m.v}</div><div class="kpi-foot">${m.s}</div></div>`
   ).join('');
-  renderStatusMonitor(tp);
-  const tipBox = document.getElementById('monthlyTipBox');
-  tipBox.className = 'tip-banner' + (isCrit ? ' critical' : '');
-  tipBox.textContent = '💡 ' + (tp.monthly_tip || '按下方顺序操作即可，不确定的可以直接在右边问我。');
 
+  // Tip line
+  const tipBox = document.getElementById('monthlyTipBox');
+  tipBox.className = 'tip-line' + (isCrit ? ' critical' : '');
+  document.getElementById('monthlyTipTxt').textContent = tp.monthly_tip || '按下方顺序操作即可，不确定的可以直接在右侧 AI 副驾提问。';
+
+  // Strategic North Star strip on Workbench
+  const sp = d.strategic_plan || {};
+  const spSim = sp.simulation || {};
+  const spP12 = Number(spSim.expected_net_profit_12m || 0);
+  const spHit = !!spSim.profit_target_500k_met;
+  const wbStrip = document.getElementById('wbStratStrip');
+  if (wbStrip) {
+    wbStrip.innerHTML = `
+      <div class="ns-left">
+        <span class="ns-label">${SVG_ICONS.compass} 战略主线</span>
+        <span style="font-weight:600;color:var(--ink);">${escapeHtml((sp.blueprint || {}).name || (sp.goal || {}).resolved_product_name || '智能最优部署')}</span>
+        <span style="color:var(--muted);">·</span>
+        <span class="tnum">${d.total_rounds}月预估净赚 <b style="color:${spP12 >= 0 ? 'var(--green)' : 'var(--red)'};">${spP12 >= 0 ? '+' : ''}${fmt(spP12)}</b></span>
+        ${spHit ? '<span class="badge b-ok">达标50万+</span>' : `<span class="badge b-gray">${escapeHtml(sp.feasibility_label || '可优化')}</span>`}
+      </div>
+      <button class="btn-ghost btn-sm" onclick="switchView('strategy')">调整战略与12月路线图 →</button>
+    `;
+  }
+
+  // Update sidebar badges
+  const acts = tp.actions || [];
+  const mustCount = acts.filter(a => a.action_tier !== 'optional').length;
+  const navWb = document.getElementById('navBadgeWorkbench');
+  if (navWb) navWb.textContent = String(mustCount);
+
+  const navSt = document.getElementById('navBadgeStrategy');
+  if (navSt) {
+    navSt.style.display = spHit ? 'inline-flex' : 'none';
+    navSt.className = 'nav-badge ok';
+    navSt.textContent = '50万+';
+  }
+
+  const alerts = sm.alerts || [];
+  const navMon = document.getElementById('navBadgeMonitor');
+  if (navMon) {
+    if (alerts.length) {
+      const hasCrit = alerts.some(a => a.level === 'critical');
+      navMon.style.display = 'inline-flex';
+      navMon.className = 'nav-badge ' + (hasCrit ? 'red' : 'warn');
+      navMon.textContent = String(alerts.length);
+    } else {
+      navMon.style.display = 'none';
+    }
+  }
+
+  // Track initial strategic signature to prevent duplicate chat spam
+  const sg = d.strategic_goal || {};
+  if (!LAST_STRAT_SIG) {
+    LAST_STRAT_SIG = `${sg.product_type || 'auto'}|${sg.product_id || 'auto'}|${sg.market_id || 'auto'}|${d.total_rounds || 12}`;
+  }
+
+  renderStatusMonitor(tp);
+  renderStrategicPanel(d);
   renderStrategies(d);
   renderTurnActions(d);
   renderOrders(tp.live_orders || []);
@@ -704,13 +1923,138 @@ function renderAll(d) {
 
   if (!CHAT_BOOTED) {
     CHAT_BOOTED = true;
-    const revText = (d.llm_review && d.llm_review.review) || '你好！我是你的 AI 经营助手，左边是本月流程清单，右边随时可以问我。';
+    const revText = (d.llm_review && d.llm_review.review) || '你好！我是你的 AI 经营副驾。左侧已整理好本月核心任务，随时可以问我或让我直接执行。';
     appendAiMessage(revText, [
-      { label: '一键预览本月可托管操作', action_type: 'run_auto_turn', payload: { dry_run: true } },
-      { label: '给我对比几个经营方案怎么选？', action_type: 'ask', payload: { question: '给我对比几个经营方案怎么选？' } },
+      { label: '预览本月可托管操作', action_type: 'run_auto_turn', payload: { dry_run: true } },
+      { label: '对比经营方案怎么选', action_type: 'ask', payload: { question: '给我对比几个经营方案怎么选？' } },
       { label: '本月我先干什么？', action_type: 'ask', payload: { question: '本月我先干什么？具体流程是什么？' } },
     ]);
   }
+}
+
+function onStrategicTypeChange() {
+  const opts = (STATE && STATE.strategic_options) || {};
+  const prods = opts.products || [];
+  const tVal = document.getElementById('spTypeSel').value;
+  const prodSel = document.getElementById('spProdSel');
+  const prevP = prodSel.value;
+  const filtered = tVal === 'auto' ? prods : prods.filter(p => p.product_type === tVal);
+  prodSel.innerHTML = '<option value="auto">按类型自动选最优</option>' + filtered.map(p =>
+    `<option value="${p.id}">${escapeHtml(p.name)} (${p.id}) · 单件毛利约${fmt(p.est_unit_margin)}</option>`
+  ).join('');
+  if (filtered.some(p => p.id === prevP)) prodSel.value = prevP;
+}
+
+function populateStrategicSelectors(d) {
+  const opts = d.strategic_options || {};
+  const mkts = opts.markets || [];
+  const sg = d.strategic_goal || { product_type: 'auto', product_id: 'auto', market_id: 'auto' };
+  const tSel = document.getElementById('spTypeSel');
+  const mSel = document.getElementById('spMktSel');
+  if (!tSel || !mSel) return;
+  if (mSel.options.length <= 1 && mkts.length) {
+    mSel.innerHTML = '<option value="auto">按产品自动配套</option>' + mkts.map(m =>
+      `<option value="${m.id}">${escapeHtml(m.name)} (${m.id}) · ${m.develop_rounds}期/${fmt(m.total_develop_cost)}</option>`
+    ).join('');
+  }
+  tSel.value = sg.product_type || 'auto';
+  onStrategicTypeChange();
+  document.getElementById('spProdSel').value = sg.product_id || 'auto';
+  mSel.value = sg.market_id || 'auto';
+}
+
+function toggleRoadmap() {
+  SHOW_ROADMAP = !SHOW_ROADMAP;
+  document.getElementById('spRoadmapWrap').style.display = SHOW_ROADMAP ? 'block' : 'none';
+  document.getElementById('toggleRoadmapBtn').textContent = SHOW_ROADMAP ? '收起路线图' : '展开路线图';
+}
+
+async function applyStrategicPlan() {
+  try {
+    const body = {
+      product_type: document.getElementById('spTypeSel').value,
+      product_id: document.getElementById('spProdSel').value,
+      market_id: document.getElementById('spMktSel').value,
+      total_rounds: Number(document.getElementById('horizonSel').value),
+      risk_style: document.getElementById('riskSel').value,
+      use_llm: false,
+    };
+    const sig = `${body.product_type}|${body.product_id}|${body.market_id}|${body.total_rounds}`;
+    const d = await api('/api/v3/strategic_plan', 'POST', body);
+    ACTIVE_DOMAIN_TAB = 'all';
+    renderAll(d);
+    if (sig !== LAST_STRAT_SIG) {
+      LAST_STRAT_SIG = sig;
+      const sp = d.strategic_plan || {};
+      const p12 = (sp.simulation || {}).expected_net_profit_12m ?? 0;
+      appendAiMessage(
+        `已切换战略 AI 目标：**${(sp.goal || {}).resolved_product_name || '-'}** → **${(sp.goal || {}).resolved_market_name || '-'}**\n` +
+        `• 可行性：${sp.feasibility_label || '-'}\n` +
+        `• 预估 ${d.total_rounds} 个月净赚：**${p12 >= 0 ? '+' : ''}${fmt(p12)}**（${p12 >= 500000 ? '达到50万+目标' : '未满50万，可对比人型外壳三线方案'}）\n` +
+        `• 路线图与「本月作战室」清单已同步更新。`,
+        [{ label: '让 AI 解读该战略风险', action_type: 'ask', payload: { question: `请帮我评估「${(sp.goal || {}).resolved_product_name} + ${(sp.goal || {}).resolved_market_name}」部署方案的资金风险和执行要点` } }]
+      );
+    }
+  } catch (e) {
+    alert('生成战略部署失败：' + e.message);
+  }
+}
+
+function renderStrategicPanel(d) {
+  populateStrategicSelectors(d);
+  const sp = d.strategic_plan;
+  if (!sp) return;
+  const fBadge = document.getElementById('stratFeasBadge');
+  fBadge.className = 'badge ' + (sp.feasibility === 'feasible' ? 'b-ok' : (sp.feasibility === 'tight' ? 'b-warn' : 'b-red'));
+  fBadge.textContent = sp.feasibility_label || '已测算';
+
+  const sim = sp.simulation || {};
+  const p12 = Number(sim.expected_net_profit_12m || 0);
+  const hit500 = !!sim.profit_target_500k_met;
+  document.getElementById('spKpis').innerHTML = `
+    <div class="kpi-tile">
+      <div class="kpi-label"><span>${d.total_rounds}月预估净赚</span>${hit500 ? '<span class="badge b-ok">达标50万+</span>' : ''}</div>
+      <div class="kpi-val ${p12 >= 0 ? 'pos' : 'neg'}">${p12 >= 0 ? '+' : ''}${fmt(p12)}</div>
+    </div>
+    <div class="kpi-tile"><div class="kpi-label">期末净资产（含残值/尾款）</div><div class="kpi-val">${fmt(sim.ending_net_assets)}</div></div>
+    <div class="kpi-tile"><div class="kpi-label">最低现金安全垫</div><div class="kpi-val" style="color:${Number(sim.min_cash || 0) > 20000 ? 'var(--ink)' : 'var(--red)'};">${fmt(sim.min_cash)}</div></div>
+    <div class="kpi-tile"><div class="kpi-label">完成单量 / 终局等级</div><div class="kpi-val">${sim.completed_orders || 0} 单 / Lv.${sim.final_level || 1}</div></div>
+  `;
+
+  const pre = sp.prerequisites || {};
+  const mChain = (pre.market_chain || []).map(x => x.name).join(' → ') || '小额外壳市场';
+  const sChain = (pre.skill_chain || []).map(x => x.name).join('、') || '无需研发（零等待）';
+  const eChain = (pre.equipment_chain || []).map(x => x.name).join(' + ') || '-';
+  document.getElementById('spPrereqs').innerHTML = `
+    <div><b style="color:var(--ink);">部署路线：</b>${escapeHtml((sp.blueprint || {}).name || '')} —— ${escapeHtml(sp.feasibility_note || '')}</div>
+    <div class="prereq-chains">
+      <span><span class="dom-tag dom-market" style="margin-right:6px;">市场链</span>${escapeHtml(mChain)}</span>
+      <span><span class="dom-tag dom-rd_infra" style="margin-right:6px;">研发链</span>${escapeHtml(sChain)}</span>
+      <span><span class="dom-tag dom-production" style="margin-right:6px;">产线</span>${escapeHtml(eChain)}（目标 Lv.${pre.target_level || 2}）</span>
+    </div>
+  `;
+
+  const rows = (sp.round_roadmap || []).map(rm => `
+    <tr class="${rm.is_current ? 'cur-round' : ''}">
+      <td style="white-space:nowrap;">
+        <div style="font-weight:650;color:var(--ink);">第 ${rm.round} 月</div>
+        <div style="font-size:10.5px;color:var(--muted);">${escapeHtml(rm.phase_name)}</div>
+        ${rm.is_current ? '<span class="badge b-blue" style="margin-top:3px;">本月</span>' : ''}
+      </td>
+      <td>${escapeHtml(rm.production_task)}${rm.milestone_note ? `<div style="margin-top:3px;color:var(--accent);font-size:11px;font-weight:500;">关键：${escapeHtml(rm.milestone_note)}</div>` : ''}</td>
+      <td>${escapeHtml(rm.market_task)}</td>
+      <td>${escapeHtml(rm.rd_hr_task)}</td>
+      <td>${escapeHtml(rm.finance_task)}</td>
+    </tr>
+  `).join('');
+  const wrap = document.getElementById('spRoadmapWrap');
+  wrap.style.display = SHOW_ROADMAP ? 'block' : 'none';
+  wrap.innerHTML = `
+    <table class="data-tbl">
+      <thead><tr><th>回合</th><th>生产部署</th><th>市场部署</th><th>研发与人事</th><th>资金风控</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
 }
 
 function renderStrategies(d) {
@@ -718,31 +2062,44 @@ function renderStrategies(d) {
   const list = sim.strategies || [];
   const nonBase = list.filter(s => s.strategy_id !== 'baseline_builtin_ai');
   const shown = SHOW_ALL_STRATS ? list : nonBase.slice(0, 3);
-  document.getElementById('toggleAllStratBtn').textContent = SHOW_ALL_STRATS ? '收起仅看前3推荐' : '查看全部方案(含系统AI对比)';
+  document.getElementById('toggleAllStratBtn').textContent = SHOW_ALL_STRATS ? '收起仅看前3推荐' : '查看全部方案（含自带AI对照）';
   document.getElementById('stratGrid').innerHTML = shown.map(s => {
     const isSel = s.strategy_id === d.selected_strategy;
     const isRec = s.strategy_id === sim.recommended_strategy_id;
     const isBase = s.strategy_id === 'baseline_builtin_ai';
     const gain = s.vs_baseline_gain || 0;
     const gainStr = (gain >= 0 ? '+' : '') + fmt(gain);
+    const expProfit = s.expected_net_profit !== undefined ? Number(s.expected_net_profit) : (Number(s.expected_net_assets || 0) - 500000);
+    const hit500 = expProfit >= 500000;
     return `
       <div class="strat-card ${isSel ? 'active' : ''} ${isBase ? 'baseline' : ''}" onclick="${isBase ? '' : `selectStrategy('${s.strategy_id}')`}">
-        <div class="strat-top">
-          <span class="strat-name">${s.name}</span>
-          <span>
-            ${isRec ? '<span class="badge b-ok">推荐</span>' : ''}
-            ${isSel ? '<span class="badge b-blue">已选</span>' : ''}
-            ${isBase ? '<span class="badge b-gray">对照</span>' : ''}
-          </span>
+        <div class="strat-card-badges">
+          ${hit500 ? '<span class="badge b-ok">赚超50万</span>' : ''}
+          ${isRec && !hit500 ? '<span class="badge b-ok">推荐</span>' : ''}
+          ${isSel ? '<span class="badge b-blue">当前已选</span>' : ''}
+          ${isBase ? '<span class="badge b-gray">对照组</span>' : ''}
         </div>
-        <div class="strat-num">${fmt(s.expected_net_assets)} <span style="font-size:11px;font-weight:500;color:var(--muted);">预计期末净资产</span></div>
-        <div class="strat-sub">${STRAT_PLAIN_DESC[s.strategy_id] || s.summary || ''}</div>
-        <div class="strat-sub" style="margin-top:4px;color:${s.bankrupt_rate === 0 ? 'var(--green)' : 'var(--amber)'};">
-          ${s.bankrupt_rate === 0 ? '零破产风险' : `波动风险 ${(s.bankrupt_rate*100).toFixed(0)}%`} · 比自带AI ${gainStr}
+        <div class="strat-name">${escapeHtml(s.name)}</div>
+        <div class="strat-num" style="color:${expProfit >= 0 ? 'var(--green)' : 'var(--red)'};">
+          ${expProfit >= 0 ? '+' : ''}${fmt(expProfit)}
+          <span style="font-size:11px;font-weight:500;color:var(--muted);margin-left:2px;">预估净赚</span>
+        </div>
+        <div class="strat-sub">期末净资产 ${fmt(s.expected_net_assets)} · 最低现金 ${fmt(s.min_cash)}</div>
+        <div class="strat-sub">${escapeHtml(STRAT_PLAIN_DESC[s.strategy_id] || s.summary || '')}</div>
+        <div class="strat-foot">
+          <span style="color:${s.bankrupt_rate === 0 ? 'var(--green)' : 'var(--amber)'};font-weight:550;">
+            ${s.bankrupt_rate === 0 ? '零破产风险' : `波动风险 ${(s.bankrupt_rate*100).toFixed(0)}%`}
+          </span>
+          <span style="color:var(--muted);">比自带AI <b style="color:${gain >= 0 ? 'var(--ink)' : 'var(--red)'};">${gainStr}</b></span>
         </div>
       </div>
     `;
   }).join('');
+}
+
+function setDomainTab(tab) {
+  ACTIVE_DOMAIN_TAB = tab;
+  if (STATE) renderTurnActions(STATE);
 }
 
 function renderTurnActions(d) {
@@ -750,39 +2107,117 @@ function renderTurnActions(d) {
   const burn = tp.next_round_burn || {};
   const titleEl = document.getElementById('turnTitle');
   const llmTag = tp.llm_enhanced
-    ? ` <span class="badge b-purple">🧠 大模型实时联合规划 (${tp.llm_model || ''})</span>`
+    ? `<span class="badge b-purple">${SVG_ICONS.spark} 大模型联合规划 (${escapeHtml(tp.llm_model || '')})</span>`
     : (tp.llm_plan_mode === 'fallback'
-      ? ` <span class="badge b-warn">⚙️ 本地规则回退</span>`
-      : ` <span class="badge b-blue">⚙️ 本地规则引擎（点「同步游戏状态」触发大模型规划）</span>`);
-  titleEl.innerHTML = `第 ${tp.period || 1} 个月操作清单 · 方案「${tp.strategy_name || '-'}」${llmTag}`;
+      ? `<span class="badge b-warn">本地规则回退</span>`
+      : `<span class="badge b-blue">本地规则引擎</span>`);
+  titleEl.innerHTML = `<span>第 ${tp.period || 1} 月操作清单 · ${escapeHtml(tp.strategy_name || '-')}</span> ${llmTag}`;
   document.getElementById('burnSummary').textContent = `下月固定支出 ${fmt(burn.total_next_burn)}`;
 
   const acts = tp.actions || [];
   if (!acts.length) {
-    document.getElementById('actionsList').innerHTML = '<div style="color:var(--muted);padding:8px;">本月暂时没有额外必须做的事项，检查无待交货后可直接「进入下个月」。</div>';
+    document.getElementById('focusSpotlight').innerHTML = '';
+    document.getElementById('domainTabs').innerHTML = '';
+    document.getElementById('actionsList').innerHTML = '<div style="color:var(--muted);padding:14px 4px;">本月暂时没有额外必须做的事项，确认无待交货后可直接「进入下个月」。</div>';
     return;
   }
 
+  const domMeta = {
+    production: { label: '生产任务', icon: SVG_ICONS.production, cls: 'dom-production', desc: '建线 · 买料 · 排产 · 入库领料' },
+    market: { label: '市场任务', icon: SVG_ICONS.market, cls: 'dom-market', desc: '开发市场 · 接单 · 交货回款 · 开源' },
+    finance_hr: { label: '财务与人事', icon: SVG_ICONS.finance_hr, cls: 'dom-finance_hr', desc: '贷款 · 招聘 · 辞退降本 · 节流' },
+    rd_infra: { label: '研发与基建', icon: SVG_ICONS.rd_infra, cls: 'dom-rd_infra', desc: '技能研发 · 资质证书 · 公司升级' },
+  };
+  const inferDom = (a) => {
+    if (a.task_domain && domMeta[a.task_domain]) return a.task_domain;
+    const c = String(a.category || '');
+    if (['build_equipment', 'warehouse_ops', 'procurement', 'production'].includes(c)) return 'production';
+    if (['deliver_orders', 'take_order', 'revenue_push', 'market_dev'].includes(c)) return 'market';
+    if (['loan', 'cost_control', 'staffing'].includes(c)) return 'finance_hr';
+    return 'rd_infra';
+  };
+
+  const tagged = acts.map((a, origIdx) => ({ a: { ...a, _dom: inferDom(a) }, origIdx }));
+  const focusList = tagged.filter(x => x.a.action_tier !== 'optional' && Number(x.a.priority ?? 2) <= 1);
+  const optList = tagged.filter(x => x.a.action_tier === 'optional');
+
+  const hasUrgent = focusList.some(x => x.a.action_tier === 'urgent');
+  if (focusList.length) {
+    document.getElementById('focusSpotlight').innerHTML = `
+      <div class="focus-card ${hasUrgent ? 'crit' : ''}">
+        <div class="focus-head">
+          <div class="focus-head-title">
+            <span style="color:${hasUrgent ? 'var(--red)' : 'var(--accent)'};">${hasUrgent ? SVG_ICONS.alert : SVG_ICONS.star}</span>
+            <span>本月重点必做（${focusList.length} 项）</span>
+            <span class="badge ${hasUrgent ? 'b-red' : 'b-blue'}">${hasUrgent ? '含紧急止血' : '核心主线'}</span>
+          </div>
+          <span style="font-size:11.5px;color:var(--muted);">优先按 01 → 0${Math.min(focusList.length, 4)} 顺序处理</span>
+        </div>
+        <div class="focus-list">
+          ${focusList.slice(0, 4).map(({ a, origIdx }, i) => {
+            const dm = domMeta[a._dom];
+            const paramsEnc = encodeURIComponent(JSON.stringify(a.rpa_params || {}));
+            const costTxt = a.est_cost < 0 ? `借入 +${fmt(-a.est_cost)}` : (a.est_cost > 0 ? `支出 -${fmt(a.est_cost)}` : '无需花钱');
+            return `
+              <div class="focus-row ${a.action_tier === 'urgent' ? 'urgent' : ''}">
+                <div class="focus-num">0${i + 1}</div>
+                <div class="focus-main">
+                  <div class="focus-title-line">
+                    <span class="dom-tag ${dm.cls}">${dm.icon}${dm.label}</span>
+                    <span class="focus-title">${escapeHtml(a.title)}</span>
+                  </div>
+                  <div class="focus-meta">${costTxt} · ${a.prereq_ok ? '条件已满足' : '缺少前置条件'}</div>
+                </div>
+                <div class="focus-actions">
+                  <button class="btn-ghost btn-sm" onclick="quoteActionStep(${origIdx})">讨论</button>
+                  ${a.rpa_skill ? `<button class="btn-primary btn-sm" onclick="runSkill('${a.rpa_skill}', JSON.parse(decodeURIComponent('${paramsEnc}')), false)">自动执行</button>` : ''}
+                </div>
+              </div>`;
+          }).join('')}
+        </div>
+      </div>`;
+  } else {
+    document.getElementById('focusSpotlight').innerHTML = '';
+  }
+
+  const counts = {
+    all: tagged.length,
+    focus: focusList.length,
+    production: tagged.filter(x => x.a._dom === 'production').length,
+    market: tagged.filter(x => x.a._dom === 'market').length,
+    finance_hr: tagged.filter(x => x.a._dom === 'finance_hr').length,
+    rd_infra: tagged.filter(x => x.a._dom === 'rd_infra').length,
+    optional: optList.length,
+  };
+  const tabsDef = [
+    ['all', '全部任务', ''],
+    ['focus', '重点必做', SVG_ICONS.star],
+    ['production', '生产任务', SVG_ICONS.production],
+    ['market', '市场任务', SVG_ICONS.market],
+    ['finance_hr', '财务与人事', SVG_ICONS.finance_hr],
+    ['rd_infra', '研发与基建', SVG_ICONS.rd_infra],
+    ['optional', '选做评估', ''],
+  ];
+  document.getElementById('domainTabs').innerHTML = tabsDef.map(([k, lbl, ico]) =>
+    `<button class="dom-tab ${ACTIVE_DOMAIN_TAB === k ? 'active' : ''}" onclick="setDomainTab('${k}')">${ico}<span>${lbl}</span><span class="tab-cnt">${counts[k]}</span></button>`
+  ).join('');
+
   const fallbackBanner = (tp.llm_plan_mode === 'fallback' && !tp.llm_enhanced)
-    ? `<div style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:8px;padding:7px 10px;font-size:12px;">⚠️ 大模型本次规划回退（${tp.llm_error || '超时或格式异常'}），当前展示本地风控兜底方案</div>`
+    ? `<div class="alert-row warn"><div class="alert-title">${SVG_ICONS.alert} 大模型本次规划回退（${escapeHtml(tp.llm_error || '超时或格式异常')}），当前展示本地风控兜底方案</div></div>`
     : '';
   const bg = tp.budget_guardrail || {};
   const hasBg = bg.cash_now !== undefined;
   const austerityTxt = (bg.austerity_mode || bg.zero_revenue_freeze)
-    ? `<div style="margin-top:4px;color:#b45309;font-weight:600;">🛡️ 已开启开源节流模式：严禁预支未借贷款，已冻结扩建与无单满产囤料${bg.zero_revenue_freeze ? '（当前0在手/已交订单，请先开源接单或清库回血）' : ''}</div>`
+    ? `<div style="margin-top:3px;font-weight:600;">已开启开源节流模式：严禁预支未借贷款，已冻结扩建与无单满产囤料${bg.zero_revenue_freeze ? '（当前0在手/已交订单，请先开源接单或清库回血）' : ''}</div>`
     : '';
   const budgetBarHtml = hasBg ? `
-    <div style="background:${bg.austerity_mode ? '#fffbeb' : '#f0fdf4'};border:1px solid ${bg.austerity_mode ? '#fde68a' : '#bbf7d0'};border-radius:8px;padding:7px 10px;font-size:11.8px;color:#1e293b;">
-      <div>💰 <b>真实现金硬预算（不预支未借贷款）：</b>当前现金 <b>${fmt(bg.cash_now)}</b> ｜ 2个月安全底线 <b>${fmt(bg.safety_floor)}</b> ｜ 本回合可支配 <b>${fmt(bg.disposable_cash)}</b> ｜ 必做预计花费 <b style="color:${Number(bg.planned_must_spend || 0) > Number(bg.disposable_cash || 0) ? 'var(--red)' : 'var(--green)'};">${fmt(bg.planned_must_spend)}</b></div>
+    <div class="budget-bar ${bg.austerity_mode ? 'austerity' : ''}">
+      <div><b>真实现金硬预算（不预支未借贷款）：</b>当前现金 <b>${fmt(bg.cash_now)}</b> ｜ 2个月安全底线 <b>${fmt(bg.safety_floor)}</b> ｜ 可支配 <b>${fmt(bg.disposable_cash)}</b> ｜ 必做预计 <b style="color:${Number(bg.planned_must_spend || 0) > Number(bg.disposable_cash || 0) ? 'var(--red)' : 'inherit'};">${fmt(bg.planned_must_spend)}</b></div>
       ${austerityTxt}
     </div>` : '';
   const headlineHtml = fallbackBanner + budgetBarHtml + (tp.llm_headline
-    ? `<div style="background:#f5f3ff;border:1px solid #ddd6fe;color:#4c1d95;border-radius:8px;padding:7px 10px;font-size:12px;">🧠 <b>大模型本月主线判断：</b>${tp.llm_headline}</div>`
+    ? `<div class="llm-headline">${SVG_ICONS.spark}<div><b>大模型本月主线判断：</b>${escapeHtml(tp.llm_headline)}</div></div>`
     : '');
-
-  const tagged = acts.map((a, origIdx) => ({ a, origIdx }));
-  const coreList = tagged.filter(x => x.a.action_tier !== 'optional');
-  const optList = tagged.filter(x => x.a.action_tier === 'optional');
 
   const renderCard = ({ a, origIdx }, dispIdx, prefix) => {
     const costTxt = a.est_cost < 0 ? `可借入 +${fmt(-a.est_cost)}` : (a.est_cost > 0 ? `预计花费 ${fmt(a.est_cost)}` : '无需额外花钱');
@@ -792,28 +2227,33 @@ function renderTurnActions(d) {
       ? '<span class="badge b-purple" style="margin-right:4px;">大模型规划</span>'
       : (a.source === 'guardrail' ? '<span class="badge b-red" style="margin-right:4px;">风控兜底</span>' : '');
     const tier = a.action_tier || (a.priority === 0 ? 'urgent' : (a.priority >= 3 ? 'optional' : 'must'));
-    const pLabel = a.priority_label || (tier === 'urgent' ? 'P0 紧急止血' : (tier === 'optional' ? '选做 · 需评估风险' : (a.priority <= 1 ? 'P1 核心必做' : 'P2 推荐推进')));
+    const pLabel = a.priority_label || (tier === 'urgent' ? 'P0 紧急止血' : (tier === 'optional' ? '选做 · 评估风险' : (a.priority <= 1 ? 'P1 核心必做' : 'P2 推荐推进')));
     const pCls = tier === 'urgent' ? 'b-red' : (tier === 'optional' ? 'b-warn' : (a.priority <= 1 ? 'b-blue' : 'b-ok'));
     const tierCardCls = tier === 'urgent' ? 'urgent' : (tier === 'optional' ? 'optional' : '');
+    const dm = domMeta[a._dom];
     return `
       <div class="act-card ${tierCardCls} ${a.prereq_ok ? '' : 'blocked'}">
         <div class="act-head">
-          <span class="act-title"><span class="badge ${pCls}" style="margin-right:6px;">${escapeHtml(pLabel)}</span>${prefix} ${dispIdx + 1} · ${escapeHtml(a.title)}</span>
-          <span>${srcTag}<span class="badge ${a.prereq_ok ? 'b-ok' : 'b-red'}">${a.prereq_ok ? '条件已满足' : '缺少前置条件'}</span></span>
+          <span class="act-title">
+            <span class="dom-tag ${dm.cls}">${dm.icon}${dm.label}</span>
+            <span class="badge ${pCls}">${escapeHtml(pLabel)}</span>
+            <span>${prefix}${dispIdx + 1} · ${escapeHtml(a.title)}</span>
+          </span>
+          <span>${srcTag}<span class="badge ${a.prereq_ok ? 'b-ok' : 'b-red'}">${a.prereq_ok ? '条件已满足' : '缺少前置'}</span></span>
         </div>
         <div class="act-reason">${escapeHtml(a.reason)}</div>
-        ${a.risk_warning ? `<div class="act-risk">⚠️ 风险提示：${escapeHtml(a.risk_warning)}</div>` : ''}
-        ${a.guide_path ? `<div class="act-guide">游戏内怎么点：${escapeHtml(a.guide_path)}</div>` : ''}
-        ${(a.missing && a.missing.length) ? `<div style="font-size:11.5px;color:var(--red);">⚠ 需先完成：${escapeHtml(a.missing.join('；'))}</div>` : ''}
-        ${(a.details && a.details.length) ? `<div style="font-size:11.5px;color:#475569;">${escapeHtml(a.details.join(' ｜ '))}</div>` : ''}
+        ${a.risk_warning ? `<div class="act-risk">${SVG_ICONS.alert}<span>风险提示：${escapeHtml(a.risk_warning)}</span></div>` : ''}
+        ${a.guide_path ? `<div class="act-guide"><span>操作路径：${escapeHtml(a.guide_path)}</span></div>` : ''}
+        ${(a.missing && a.missing.length) ? `<div style="font-size:11.6px;color:var(--red);">需先完成：${escapeHtml(a.missing.join('；'))}</div>` : ''}
+        ${(a.details && a.details.length) ? `<div style="font-size:11.5px;color:var(--muted);">${escapeHtml(a.details.join(' ｜ '))}</div>` : ''}
         <div class="act-foot">
-          <span style="font-size:11.5px;font-weight:600;color:var(--navy);">${costTxt}</span>
+          <span class="act-cost">${costTxt}</span>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-            <button class="btn-ghost btn-sm" onclick="quoteActionStep(${origIdx})">💬 引用讨论</button>
+            <button class="btn-ghost btn-sm" onclick="quoteActionStep(${origIdx})">引用讨论</button>
             ${canAuto
-              ? `<button class="btn-ghost btn-sm" onclick="runSkill('${a.rpa_skill}', JSON.parse(decodeURIComponent('${paramsEnc}')), true)">打开对应界面</button>
-                 <button class="btn-blue btn-sm" onclick="runSkill('${a.rpa_skill}', JSON.parse(decodeURIComponent('${paramsEnc}')), false)">AI 自动执行</button>`
-              : '<span class="badge b-gray">按上方路径在游戏内确认即可</span>'}
+              ? `<button class="btn-ghost btn-sm" onclick="runSkill('${a.rpa_skill}', JSON.parse(decodeURIComponent('${paramsEnc}')), true)">打开界面</button>
+                 <button class="btn-primary btn-sm" onclick="runSkill('${a.rpa_skill}', JSON.parse(decodeURIComponent('${paramsEnc}')), false)">自动执行</button>`
+              : '<span class="badge b-gray">按上方路径确认</span>'}
           </div>
         </div>
       </div>
@@ -821,36 +2261,127 @@ function renderTurnActions(d) {
   };
 
   let bodyHtml = headlineHtml;
-  if (coreList.length) {
-    bodyHtml += `<div class="act-group-title">⚡ 必做与优先处理（按优先级排序，一键全自动将按序执行）</div>`;
-    bodyHtml += coreList.map((item, i) => renderCard(item, i, '第')).join('');
-  }
-  if (optList.length) {
-    bodyHtml += `<div class="act-group-title" style="background:#fffbeb;color:#92400e;">🧩 选做项目（按风险与资金自选，一键全自动默认跳过）</div>`;
-    bodyHtml += optList.map((item, i) => renderCard(item, i, '选做')).join('');
+  if (ACTIVE_DOMAIN_TAB === 'all') {
+    for (const dKey of ['production', 'market', 'finance_hr', 'rd_infra']) {
+      const grp = tagged.filter(x => x.a._dom === dKey && x.a.action_tier !== 'optional');
+      if (!grp.length) continue;
+      bodyHtml += `<div class="act-group-title">${domMeta[dKey].icon}<span>${domMeta[dKey].label}（${grp.length}）</span><span style="font-weight:400;text-transform:none;letter-spacing:0;margin-left:4px;">${domMeta[dKey].desc}</span></div>`;
+      bodyHtml += grp.map((item, i) => renderCard(item, i, '#')).join('');
+    }
+    if (optList.length) {
+      bodyHtml += `<div class="act-group-title" style="color:var(--amber);">选做项目与风险评估（${optList.length} · 一键全自动默认跳过）</div>`;
+      bodyHtml += optList.map((item, i) => renderCard(item, i, '选做')).join('');
+    }
+  } else {
+    const filtered = ACTIVE_DOMAIN_TAB === 'focus'
+      ? focusList
+      : (ACTIVE_DOMAIN_TAB === 'optional' ? optList : tagged.filter(x => x.a._dom === ACTIVE_DOMAIN_TAB));
+    if (!filtered.length) {
+      bodyHtml += `<div style="color:var(--muted);padding:16px 4px;text-align:center;">该分类下本月暂无任务。</div>`;
+    } else {
+      bodyHtml += filtered.map((item, i) => renderCard(item, i, ACTIVE_DOMAIN_TAB === 'optional' ? '选做' : '#')).join('');
+    }
   }
   document.getElementById('actionsList').innerHTML = bodyHtml;
 }
 
-function appendUserMessage(txt) {
+function renderStatusMonitor(tp) {
+  const sm = (tp && tp.status_monitor) || {};
+  const alerts = sm.alerts || [];
+  const alertsEl = document.getElementById('alertsBox');
+  if (!alerts.length) {
+    alertsEl.innerHTML = `<div class="alert-row ok"><div class="alert-title">${SVG_ICONS.check}<span>实时体检正常：资金安全垫、产线、原料管道与订单均无异常预警。</span></div></div>`;
+  } else {
+    alertsEl.innerHTML = alerts.slice(0, 5).map(a => {
+      const fixBtn = a.fix_skill
+        ? `<button class="btn-ghost btn-sm" onclick="runSkill('${a.fix_skill}', JSON.parse(decodeURIComponent('${encodeURIComponent(JSON.stringify(a.fix_params || {}))}')), false)">${escapeHtml(a.fix_label || '一键处理')}</button>`
+        : '';
+      return `<div class="alert-row ${a.level}"><div><div class="alert-title">${SVG_ICONS.alert}<span>${escapeHtml(a.title)}</span></div><div class="alert-detail">${escapeHtml(a.detail)}</div></div>${fixBtn}</div>`;
+    }).join('');
+  }
+
+  const ws = sm.workshops || [];
+  const wh = sm.warehouse || {};
+  const st = sm.staff || {};
+  const od = sm.orders || {};
+  const mk = sm.markets_rd || {};
+  const ch = sm.cash_health || {};
+
+  const wsHtml = ws.length
+    ? ws.map(w => {
+        const cls = w.status_tag === '生产中' ? 'ok' : (w.is_idling ? 'bad' : (w.state === 1 ? 'mid' : 'idle'));
+        return `<div><span class="mon-tag ${cls}">${escapeHtml(w.status_tag)}</span>车间${w.workshop_id}：${escapeHtml(w.equipment_name)}${w.producing_goods ? ' · ' + escapeHtml(w.producing_goods) : ''}</div>`;
+      }).join('')
+    : '<div style="color:var(--muted);">暂无已开放车间</div>';
+
+  const fmtList = (arr) => (arr && arr.length) ? arr.slice(0, 3).map(x => `${escapeHtml(x.name)}×${x.qty}`).join('、') : '无';
+  const deptTxt = (st.by_dept || []).filter(d => d.active > 0 || d.pending > 0).map(d => `${escapeHtml(d.role_name.slice(0, 2))}${d.active}${d.pending ? '(+' + d.pending + '待)' : ''}${d.idle ? '[闲' + d.idle + ']' : ''}`).join(' ｜ ') || '暂无在岗人员';
+
+  document.getElementById('monitorGrid').innerHTML = `
+    <div class="mon-card">
+      <div class="mon-head"><span class="mon-head-left">${SVG_ICONS.production}产线实时状态</span><span class="badge b-gray tnum">${ws.filter(w=>w.status_tag==='生产中').length}/${ws.length} 在产</span></div>
+      ${wsHtml}
+    </div>
+    <div class="mon-card">
+      <div class="mon-head"><span class="mon-head-left">${SVG_ICONS.box}库存与物流管道</span><span class="badge b-gray tnum">已用 ${wh.used ?? 0}/${wh.capacity ?? 6000}</span></div>
+      <div>原料：<b>${fmtList(wh.raw_stock)}</b> ｜ 成品：<b>${fmtList(wh.finished_stock)}</b></div>
+      <div>在途：${fmtList(wh.in_transit)} ｜ 在产：${fmtList(wh.in_production)}</div>
+      <div style="color:${(wh.pending_inbound||[]).length || (wh.pending_outbound||[]).length ? 'var(--red)' : 'var(--muted)'};">待入库：${fmtList(wh.pending_inbound)} ｜ 待出库：${fmtList(wh.pending_outbound)}</div>
+    </div>
+    <div class="mon-card">
+      <div class="mon-head"><span class="mon-head-left">${SVG_ICONS.users}人员编制与月薪</span><span class="badge b-gray tnum">${st.total_active ?? 0}/${st.max_staff ?? 4}人 (待+${st.total_pending ?? 0})</span></div>
+      <div>${deptTxt}</div>
+      <div style="color:var(--muted);" class="tnum">在岗工资 ${fmt(st.total_wage_per_month)}/月 · 含待岗开销 ${fmt(ch.monthly_operating_burn)}</div>
+    </div>
+    <div class="mon-card">
+      <div class="mon-head"><span class="mon-head-left">${SVG_ICONS.file}订单 · 市场 · 贷款</span><span class="badge b-gray tnum">已借 ${fmt(ch.loan_used)}</span></div>
+      <div class="tnum">订单：待接 <b>${od.takeable_count ?? 0}</b> · 在手 <b>${od.active_count ?? 0}</b> · 待尾款 ${od.waiting_tail_count ?? 0} · 完结 ${od.completed_count ?? 0}</div>
+      <div>市场：${escapeHtml((mk.open_markets || []).join('、') || '暂无')}${(mk.developing_markets || []).length ? '（开发中: ' + escapeHtml(mk.developing_markets.join('、')) + '）' : ''}</div>
+    </div>
+  `;
+
+  const coord = (tp && tp.coordination) || {};
+  const nw = coord.net_worth_snapshot || {};
+  const cf3 = coord.cashflow_3m || [];
+  const wins = coord.upcoming_windows || [];
+  const gaps = coord.cross_dept_gaps || [];
+  const coordEl = document.getElementById('coordBox');
+  if (coordEl && (cf3.length || nw.est_net_assets !== undefined)) {
+    const cfHtml = cf3.map(c =>
+      `<span class="cf-pill ${c.risk || 'ok'}">第${c.period_num}期(${c.month_of_year}月)：<b>${fmt(c.est_ending_cash)}</b>${c.loan_repay > 0 ? ' (含还贷' + fmt(c.loan_repay) + ')' : ''}</span>`
+    ).join('');
+    const winTxt = wins.length ? wins.slice(0, 2).map(w => `${escapeHtml(w.tag)}: ${escapeHtml(w.title)}`).join(' ｜ ') : '近期无特殊窗口';
+    const gapTxt = gaps.length ? gaps.slice(0, 2).map(g => `${escapeHtml(g.dept)}: ${escapeHtml(g.title)}`).join(' ｜ ') : '产线 / 研发 / 市场 / 人力协同正常';
+    coordEl.innerHTML = `
+      <div class="coord-card">
+        <div class="card-head">
+          <div class="card-title">${SVG_ICONS.compass}全局统筹 · 未来3期现金流与资产估值<span class="badge b-blue tnum">健康分 ${coord.overall_health_score ?? '-'} / 100</span></div>
+          <span class="tnum" style="font-size:12.5px;color:var(--ink-2);">估算净资产 <b style="color:var(--accent);">${fmt(nw.est_net_assets)}</b>（库 ${fmt(nw.inventory_value)} / 备 ${fmt(nw.equipment_value)} / 债 ${fmt(nw.total_debt)}）</span>
+        </div>
+        <div class="cf-pills">${cfHtml || '<span style="color:var(--muted);">已到周期末期</span>'}</div>
+        <div style="color:var(--ink-2);"><b>窗口日历：</b>${winTxt}</div>
+        <div style="color:${gaps.length ? 'var(--amber)' : 'var(--green)'};"><b>协同检查：</b>${gapTxt}</div>
+      </div>
+    `;
+  } else if (coordEl) {
+    coordEl.innerHTML = '';
+  }
+}
+
+function appendUserMessage(txt, quoteLabel = '') {
   const log = document.getElementById('chatLog');
   const wrap = document.createElement('div');
   wrap.className = 'msg-wrap';
   const div = document.createElement('div');
   div.className = 'msg u';
-  div.textContent = txt;
+  if (quoteLabel) {
+    div.innerHTML = `<div class="msg-quote"><span class="mq-bar"></span><span>${escapeHtml(quoteLabel)}</span></div><div>${escapeHtml(txt)}</div>`;
+  } else {
+    div.textContent = txt;
+  }
   wrap.appendChild(div);
   log.appendChild(wrap);
   log.scrollTop = log.scrollHeight;
-}
-
-function escapeHtml(s) {
-  return String(s || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 function renderChatMarkdown(text) {
@@ -880,26 +2411,58 @@ function renderChatMarkdown(text) {
   return out.join('');
 }
 
+function ensureChatOpen() {
+  const shell = document.getElementById('appShell');
+  if (shell.classList.contains('chat-collapsed')) shell.classList.remove('chat-collapsed');
+}
+
+function setComposerQuote(label, context) {
+  ACTIVE_QUOTE = { label, context };
+  ensureChatOpen();
+  const box = document.getElementById('composerQuote');
+  const txt = document.getElementById('composerQuoteTxt');
+  if (txt) txt.textContent = label;
+  if (box) box.classList.add('show');
+  const inp = document.getElementById('chatIn');
+  if (inp) inp.focus();
+}
+
+function clearComposerQuote() {
+  ACTIVE_QUOTE = null;
+  const box = document.getElementById('composerQuote');
+  const txt = document.getElementById('composerQuoteTxt');
+  if (txt) txt.textContent = '';
+  if (box) box.classList.remove('show');
+}
+
+function onChatKeyDown(e) {
+  if (e.key === 'Enter') {
+    sendChat();
+  } else if (e.key === 'Escape' && ACTIVE_QUOTE) {
+    clearComposerQuote();
+  } else if (e.key === 'Backspace' && !e.target.value && ACTIVE_QUOTE) {
+    clearComposerQuote();
+  }
+}
+
 function quoteCurrentPlan() {
   const tp = (STATE && STATE.turn_plan) || {};
   const acts = tp.actions || [];
   const items = acts.slice(0, 6).map((a, i) => `${i + 1}.${a.title}`).join('；');
-  const inp = document.getElementById('chatIn');
-  inp.value = `【引用第${tp.period || 1}个月方案「${tp.strategy_name || '-'}」：${items || '暂无清单'}】请结合最新游戏限制帮我调整方案：`;
-  inp.focus();
-  inp.setSelectionRange(inp.value.length, inp.value.length);
-  inp.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  setComposerQuote(
+    `第${tp.period || 1}月方案「${tp.strategy_name || '-'}」（${acts.length} 项任务）`,
+    `【引用第${tp.period || 1}个月方案「${tp.strategy_name || '-'}」：${items || '暂无清单'}】`
+  );
 }
 
 function quoteActionStep(idx) {
   const acts = (STATE && STATE.turn_plan && STATE.turn_plan.actions) || [];
   const a = acts[idx];
   if (!a) return;
-  const inp = document.getElementById('chatIn');
-  inp.value = `【引用第${idx + 1}步：${a.title}】这步目前做不了/想调整（原因是：），请帮我重新修正本月操作清单`;
-  inp.focus();
-  inp.setSelectionRange(inp.value.length, inp.value.length);
-  inp.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  setComposerQuote(
+    `第${idx + 1}步 · ${a.title}`,
+    `【引用第${idx + 1}步：${a.title}（${a.reason || ''}）】`
+  );
 }
 
 function appendAiMessage(txt, choices = []) {
@@ -932,7 +2495,7 @@ async function handleChoice(choice) {
   const p = choice.payload || {};
   if (t === 'select_strategy' && p.strategy_id) {
     await selectStrategy(p.strategy_id);
-    appendAiMessage(`已为你切换到「${STATE.turn_plan.strategy_name}」方案，左侧清单和资金预算已同步更新！`);
+    appendAiMessage(`已为你切换到「${STATE.turn_plan.strategy_name}」方案，作战室清单和资金预算已同步更新！`);
   } else if (t === 'run_auto_turn') {
     await runAutoTurn(p.dry_run !== undefined ? !!p.dry_run : true);
   } else if (t === 'run_action' && p.rpa_skill) {
@@ -943,29 +2506,35 @@ async function handleChoice(choice) {
   } else if (t === 'open_detail') {
     openDetailsTab(p.tab || 'orders');
   } else if (t === 'replan_with_feedback' && p.feedback) {
-    appendAiMessage('正在根据刚才的建议重新调整左侧「本月操作清单」...');
+    appendAiMessage('正在根据刚才的建议重新调整「本月作战室」清单...');
     const res = await api('/api/v3/replan_with_feedback', 'POST', { feedback: p.feedback });
     if (res.updated_overview) renderAll(res.updated_overview);
-    appendAiMessage(res.message || '已同步更新左侧本月操作清单！');
+    appendAiMessage(res.message || '已同步更新本月操作清单！');
   } else if (t === 'ask' && p.question) {
     await sendQuick(p.question);
   }
 }
 
 async function sendQuick(q) {
+  ensureChatOpen();
   document.getElementById('chatIn').value = q;
   await sendChat();
 }
 
 async function sendChat() {
   const inp = document.getElementById('chatIn');
-  const q = inp.value.trim();
-  if (!q) return;
+  const rawQ = inp.value.trim();
+  if (!rawQ && !ACTIVE_QUOTE) return;
+  const quote = ACTIVE_QUOTE;
+  const displayQ = rawQ || '请帮我分析这项操作，并给出执行建议或替代方案';
+  const payloadQ = quote ? `${quote.context}\n${displayQ}` : displayQ;
   inp.value = '';
-  appendUserMessage(q);
+  clearComposerQuote();
+  ensureChatOpen();
+  appendUserMessage(displayQ, quote ? quote.label : '');
   try {
-    const res = await api('/api/v3/chat', 'POST', { question: q, history: CHAT_HIST, auto_execute: true });
-    CHAT_HIST.push({ role: 'user', content: q }, { role: 'assistant', content: res.reply });
+    const res = await api('/api/v3/chat', 'POST', { question: payloadQ, history: CHAT_HIST, auto_execute: true });
+    CHAT_HIST.push({ role: 'user', content: payloadQ }, { role: 'assistant', content: res.reply });
     if (res.executed) showRpaResult(res.executed);
     if (res.updated_overview) renderAll(res.updated_overview);
     appendAiMessage(res.reply, res.choices || []);
@@ -985,97 +2554,11 @@ function toggleAutoPoll() {
   }
 }
 
-function renderStatusMonitor(tp) {
-  const sm = (tp && tp.status_monitor) || {};
-  const alerts = sm.alerts || [];
-  const alertsEl = document.getElementById('alertsBox');
-  if (!alerts.length) {
-    alertsEl.innerHTML = '<div class="alert-row ok"><span>✅ <b>实时体检正常</b>：资金安全垫、产线、原料管道与订单均无异常预警。</span></div>';
-  } else {
-    alertsEl.innerHTML = alerts.slice(0, 5).map(a => {
-      const icon = a.level === 'critical' ? '🚨' : '⚠️';
-      const fixBtn = a.fix_skill
-        ? `<button class="btn-blue btn-sm" onclick="runSkill('${a.fix_skill}', JSON.parse(decodeURIComponent('${encodeURIComponent(JSON.stringify(a.fix_params || {}))}')), false)">${a.fix_label || '一键处理'}</button>`
-        : '';
-      return `<div class="alert-row ${a.level}"><div><b>${icon} ${a.title}</b><div style="opacity:0.9;margin-top:2px;">${a.detail}</div></div>${fixBtn}</div>`;
-    }).join('');
-  }
-
-  const ws = sm.workshops || [];
-  const wh = sm.warehouse || {};
-  const st = sm.staff || {};
-  const od = sm.orders || {};
-  const mk = sm.markets_rd || {};
-  const ch = sm.cash_health || {};
-
-  const wsHtml = ws.length
-    ? ws.map(w => {
-        const cls = w.status_tag === '生产中' ? 'ok' : (w.is_idling ? 'bad' : (w.state === 1 ? 'mid' : 'idle'));
-        return `<div><span class="mon-tag ${cls}">${w.status_tag}</span>车间${w.workshop_id}：${w.equipment_name}${w.producing_goods ? ' · ' + w.producing_goods : ''}</div>`;
-      }).join('')
-    : '<div style="color:var(--muted);">暂无已开放车间</div>';
-
-  const fmtList = (arr) => (arr && arr.length) ? arr.slice(0, 3).map(x => `${x.name}×${x.qty}`).join('、') : '无';
-  const deptTxt = (st.by_dept || []).filter(d => d.active > 0 || d.pending > 0).map(d => `${d.role_name.slice(0, 2)}${d.active}${d.pending ? '(+' + d.pending + '待)' : ''}${d.idle ? '[闲' + d.idle + ']' : ''}`).join(' ｜ ') || '暂无在岗人员';
-
-  document.getElementById('monitorGrid').innerHTML = `
-    <div class="mon-card">
-      <div class="mh"><span>🏭 产线实时状态</span><span>${ws.filter(w=>w.status_tag==='生产中').length}/${ws.length} 在产</span></div>
-      ${wsHtml}
-    </div>
-    <div class="mon-card">
-      <div class="mh"><span>📦 库存与物流管道</span><span>已用 ${wh.used ?? 0}/${wh.capacity ?? 6000}</span></div>
-      <div>原料：<b>${fmtList(wh.raw_stock)}</b> ｜ 成品：<b>${fmtList(wh.finished_stock)}</b></div>
-      <div>在途：${fmtList(wh.in_transit)} ｜ 在产：${fmtList(wh.in_production)}</div>
-      <div style="color:${(wh.pending_inbound||[]).length || (wh.pending_outbound||[]).length ? 'var(--red)' : 'var(--muted)'};">待入库：${fmtList(wh.pending_inbound)} ｜ 待出库：${fmtList(wh.pending_outbound)}</div>
-    </div>
-    <div class="mon-card">
-      <div class="mh"><span>👥 人员编制与月薪</span><span>${st.total_active ?? 0}/${st.max_staff ?? 4}人 (待+${st.total_pending ?? 0})</span></div>
-      <div>${deptTxt}</div>
-      <div style="color:var(--muted);">当期在岗工资 ${fmt(st.total_wage_per_month)}/月 · 含待岗下月开销 ${fmt(ch.monthly_operating_burn)}</div>
-    </div>
-    <div class="mon-card">
-      <div class="mh"><span>📑 订单·市场·贷款</span><span>已借 ${fmt(ch.loan_used)}</span></div>
-      <div>订单：待接 <b>${od.takeable_count ?? 0}</b> · 在手 <b>${od.active_count ?? 0}</b> · 待尾款 ${od.waiting_tail_count ?? 0} · 完结 ${od.completed_count ?? 0}</div>
-      <div>市场：${(mk.open_markets || []).join('、') || '暂无'}${(mk.developing_markets || []).length ? '（开发中:' + mk.developing_markets.join('、') + '）' : ''}</div>
-    </div>
-  `;
-
-  const coord = (tp && tp.coordination) || {};
-  const nw = coord.net_worth_snapshot || {};
-  const cf3 = coord.cashflow_3m || [];
-  const wins = coord.upcoming_windows || [];
-  const gaps = coord.cross_dept_gaps || [];
-  const coordEl = document.getElementById('coordBox');
-  if (coordEl && (cf3.length || nw.est_net_assets !== undefined)) {
-    const cfHtml = cf3.map(c => {
-      const col = c.risk === 'critical' ? 'var(--red)' : (c.risk === 'warn' ? '#b45309' : 'var(--green)');
-      const bg = c.risk === 'critical' ? '#fef2f2' : (c.risk === 'warn' ? '#fffbeb' : '#f0fdf4');
-      return `<span style="display:inline-block;padding:3px 7px;border-radius:6px;background:${bg};border:1px solid #e2e8f0;color:${col};font-size:11.5px;margin-right:6px;margin-top:4px;">第${c.period_num}期(${c.month_of_year}月): <b>${fmt(c.est_ending_cash)}</b>${c.loan_repay > 0 ? ' (含还贷' + fmt(c.loan_repay) + ')' : ''}</span>`;
-    }).join('');
-    const winTxt = wins.length ? wins.slice(0, 2).map(w => `${w.tag}:${w.title}`).join(' ｜ ') : '近期无特殊窗口';
-    const gapTxt = gaps.length ? gaps.slice(0, 2).map(g => `${g.dept}:${g.title}`).join(' ｜ ') : '产线/研发/市场/人力协同正常';
-    coordEl.innerHTML = `
-      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px 12px;font-size:12px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
-          <b>🧭 全局统筹 · 未来3期现金流与资产估值（健康分 ${coord.overall_health_score ?? '-'} / 100）</b>
-          <span>估算净资产 <b style="color:var(--blue);">${fmt(nw.est_net_assets)}</b>（库${fmt(nw.inventory_value)} / 备${fmt(nw.equipment_value)} / 债${fmt(nw.total_debt)}）</span>
-        </div>
-        <div style="margin-top:2px;">${cfHtml || '<span style="color:var(--muted);">已到周期末期</span>'}</div>
-        <div style="margin-top:5px;color:#334155;">📅 <b>窗口日历：</b>${winTxt}</div>
-        <div style="margin-top:2px;color:${gaps.length ? '#b45309' : 'var(--green)'};">🔗 <b>协同检查：</b>${gapTxt}</div>
-      </div>
-    `;
-  } else if (coordEl) {
-    coordEl.innerHTML = '';
-  }
-}
-
 async function syncState(srcOverride, quiet = false) {
   const btn = document.getElementById('syncBtn');
   if (!quiet) {
     btn.disabled = true;
-    btn.textContent = '同步中...';
+    btn.querySelector('span').textContent = '同步中...';
   }
   try {
     const src = srcOverride || document.getElementById('sceneSel').value || 'auto';
@@ -1091,7 +2574,7 @@ async function syncState(srcOverride, quiet = false) {
   } finally {
     if (!quiet) {
       btn.disabled = false;
-      btn.textContent = '同步游戏状态';
+      btn.querySelector('span').textContent = '同步游戏状态';
     }
   }
 }
@@ -1149,7 +2632,7 @@ async function importStateJson() {
 
 async function runAutoTurn(dryRun = true) {
   if (!dryRun && STATE && STATE.deploy_mode === 'cloud') {
-    alert('当前为公网 Web 展示模式，无法直接点击访客本地浏览器游戏。将为你展示「零点击托管预览计划」（如需实盘自动操作，请在本地 Windows 运行 start_local.bat）。');
+    alert('当前为公网 Web 展示模式，无法直接点击访客本地浏览器游戏。将为你展示「零点击托管预览计划」。');
     dryRun = true;
   }
   if (!dryRun && !isSimConnected()) {
@@ -1217,33 +2700,33 @@ function showRpaResult(res) {
 function renderOrders(list) {
   const tb = document.getElementById('ordersTbody');
   if (!list.length) {
-    tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);">当前暂无在手或待接订单（若已开市场，点“市场扫描”即可识别）</td></tr>';
+    tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px;">当前暂无在手或待接订单（若已开市场，同步状态后即可识别）</td></tr>';
     return;
   }
   tb.innerHTML = list.map(o => `
     <tr>
-      <td><b>${o.client_name || o.order_no}</b>${o.is_tender ? ' <span class="badge b-warn">招标</span>' : ''}</td>
-      <td>${o.state_label || o.state}</td>
-      <td>${o.items_summary || '-'}</td>
-      <td>${fmt(o.order_price)}</td>
-      <td style="color:${o.est_net_profit >= 0 ? 'var(--green)' : 'var(--red)'};font-weight:600;">${fmt(o.est_net_profit)}</td>
-      <td>现货 ${o.stock_cover_pct}%${(o.in_prod_cover_pct || 0) > (o.stock_cover_pct || 0) ? `<div style="font-size:11px;color:var(--blue);">含在产 ${o.in_prod_cover_pct}%（下月完工）</div>` : ''}</td>
+      <td><b style="color:var(--ink);">${escapeHtml(o.client_name || o.order_no)}</b>${o.is_tender ? ' <span class="badge b-warn">招标</span>' : ''}</td>
+      <td>${escapeHtml(o.state_label || o.state)}</td>
+      <td>${escapeHtml(o.items_summary || '-')}</td>
+      <td style="text-align:right;">${fmt(o.order_price)}</td>
+      <td style="text-align:right;color:${o.est_net_profit >= 0 ? 'var(--green)' : 'var(--red)'};font-weight:600;">${fmt(o.est_net_profit)}</td>
+      <td>现货 ${o.stock_cover_pct}%${(o.in_prod_cover_pct || 0) > (o.stock_cover_pct || 0) ? `<div style="font-size:11px;color:var(--accent);">含在产 ${o.in_prod_cover_pct}%</div>` : ''}</td>
       <td>${o.rounds_left} 期${o.est_prod_months > 0 ? `<div style="font-size:11px;color:${o.deadline_safe === false ? 'var(--red)' : 'var(--muted)'};">需产${o.est_prod_months}月</div>` : ''}</td>
-      <td><span class="badge ${o.feasible ? 'b-ok' : 'b-warn'}">${o.recommendation}</span>${o.break_money > 0 ? `<div style="font-size:11px;color:var(--muted);margin-top:2px;">违约 ${fmt(o.break_money)}</div>` : ''}</td>
+      <td><span class="badge ${o.feasible ? 'b-ok' : 'b-warn'}">${escapeHtml(o.recommendation)}</span>${o.break_money > 0 ? `<div style="font-size:11px;color:var(--muted);margin-top:2px;">违约 ${fmt(o.break_money)}</div>` : ''}</td>
     </tr>
   `).join('');
 }
 
 function renderDiag(diag) {
   const el = document.getElementById('diagBox');
-  if (!diag || !diag.summary) { el.innerHTML = '暂无体检数据'; return; }
+  if (!diag || !diag.summary) { el.innerHTML = '<span style="color:var(--muted);">暂无体检数据</span>'; return; }
   const exp = diag.expand_next || {};
   const mkts = diag.markets || [];
   const devs = diag.dev_ready_now || [];
   el.innerHTML = `
-    <p><b>公司升级：</b>${exp.allowed ? '当前条件满足，可升级到 Lv.' + (exp.target_level || '-') : '暂不满足 Lv.' + (exp.target_level || '-') + '（' + ((exp.missing || []).join('；') || '已满级') + '）'}</p>
-    <p><b>市场开放状态：</b>${mkts.map(m => `${m.name}(${m.status === '已开放' ? '已开放' : (m.allowed ? '可新开发' : (m.missing || []).join('/'))})`).join(' ｜ ')}</p>
-    <p><b>当前可立项研发：</b>${devs.length ? devs.map(x => `${x.name}(需${x.rounds || 1}期)`).join('、') : '暂无可直接立项节点'}</p>
+    <p><b style="color:var(--ink);">公司升级：</b>${exp.allowed ? '当前条件满足，可升级到 Lv.' + (exp.target_level || '-') : '暂不满足 Lv.' + (exp.target_level || '-') + '（' + escapeHtml((exp.missing || []).join('；') || '已满级') + '）'}</p>
+    <p style="margin-top:6px;"><b style="color:var(--ink);">市场开放状态：</b>${mkts.map(m => `${escapeHtml(m.name)}(${m.status === '已开放' ? '已开放' : (m.allowed ? '可新开发' : escapeHtml((m.missing || []).join('/')))})`).join(' ｜ ')}</p>
+    <p style="margin-top:6px;"><b style="color:var(--ink);">当前可立项研发：</b>${devs.length ? devs.map(x => `${escapeHtml(x.name)}(需${x.rounds || 1}期)`).join('、') : '暂无可直接立项节点'}</p>
   `;
 }
 
@@ -1253,7 +2736,7 @@ function renderSvgChart(d) {
   const sel = list.find(x => x.strategy_id === d.selected_strategy) || list[0];
   const base = list.find(x => x.strategy_id === 'baseline_builtin_ai');
   if (!sel || !sel.trajectory || !sel.trajectory.length) return;
-  const w = 540, h = 175, padL = 52, padR = 16, padT = 14, padB = 24;
+  const w = 680, h = 210, padL = 56, padR = 20, padT = 18, padB = 30;
   const ptsA = sel.trajectory, ptsB = (base && base.trajectory) ? base.trajectory : [];
   const allVals = ptsA.map(p => p.net_assets).concat(ptsB.map(p => p.net_assets)).concat([0]);
   const minV = Math.min(...allVals), maxV = Math.max(...allVals, 100000);
@@ -1262,18 +2745,27 @@ function renderSvgChart(d) {
   const spanR = Math.max(1, maxR - minR);
   const px = (r) => padL + ((r - minR) / spanR) * (w - padL - padR);
   const py = (v) => padT + (1 - (v - minV) / spanV) * (h - padT - padB);
-  const pathOf = (arr) => arr.map((p, i) => `${i === 0 ? 'M' : 'L'}${px(p.round).toFixed(1)},${py(p.net_assets).toFixed(1)}`).join(' ');
+  const lineA = ptsA.map((p, i) => `${i === 0 ? 'M' : 'L'}${px(p.round).toFixed(1)},${py(p.net_assets).toFixed(1)}`).join(' ');
+  const areaA = `${lineA} L${px(ptsA[ptsA.length - 1].round).toFixed(1)},${py(minV).toFixed(1)} L${px(ptsA[0].round).toFixed(1)},${py(minV).toFixed(1)} Z`;
+  const lineB = ptsB.length ? ptsB.map((p, i) => `${i === 0 ? 'M' : 'L'}${px(p.round).toFixed(1)},${py(p.net_assets).toFixed(1)}`).join(' ') : '';
   const ticks = [minV, (minV + maxV) / 2, maxV];
   document.getElementById('svgChart').innerHTML = `
-    <svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:680px;height:auto;background:#f8fafc;border:1px solid var(--border);border-radius:8px;">
+    <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;background:#FAFBFC;border:1px solid var(--border);border-radius:10px;">
+      <defs>
+        <linearGradient id="indigoArea" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#4F46E5" stop-opacity="0.16"/>
+          <stop offset="100%" stop-color="#4F46E5" stop-opacity="0.0"/>
+        </linearGradient>
+      </defs>
       ${ticks.map(v => `
-        <line x1="${padL}" y1="${py(v).toFixed(1)}" x2="${w - padR}" y2="${py(v).toFixed(1)}" stroke="#e2e8f0" stroke-width="1" />
-        <text x="${padL - 6}" y="${(py(v) + 4).toFixed(1)}" font-size="10" fill="#64748b" text-anchor="end">${Math.round(v/10000)}万</text>
+        <line x1="${padL}" y1="${py(v).toFixed(1)}" x2="${w - padR}" y2="${py(v).toFixed(1)}" stroke="#E5E7EB" stroke-width="1" />
+        <text x="${padL - 8}" y="${(py(v) + 4).toFixed(1)}" font-size="10.5" fill="#6B7280" text-anchor="end">${Math.round(v/10000)}万</text>
       `).join('')}
-      ${ptsB.length ? `<path d="${pathOf(ptsB)}" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="5,4" />` : ''}
-      <path d="${pathOf(ptsA)}" fill="none" stroke="#2563eb" stroke-width="2.6" />
-      <text x="${padL}" y="${h - 6}" font-size="10" fill="#64748b">第${minR}月</text>
-      <text x="${w - padR}" y="${h - 6}" font-size="10" fill="#64748b" text-anchor="end">第${maxR}月 · 蓝:${sel.name}(${fmt(sel.ending_net_assets)}) 灰虚线:游戏自带AI</text>
+      <path d="${areaA}" fill="url(#indigoArea)" />
+      ${lineB ? `<path d="${lineB}" fill="none" stroke="#9CA3AF" stroke-width="1.8" stroke-dasharray="5,4" />` : ''}
+      <path d="${lineA}" fill="none" stroke="#4F46E5" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" />
+      <text x="${padL}" y="${h - 8}" font-size="10.5" fill="#6B7280">第${minR}月</text>
+      <text x="${w - padR}" y="${h - 8}" font-size="10.5" fill="#4B5563" text-anchor="end">第${maxR}月 · 靛蓝：${escapeHtml(sel.name)}（${fmt(sel.ending_net_assets)}）｜ 灰虚线：自带AI</text>
     </svg>
   `;
 }
@@ -1289,7 +2781,7 @@ async function loadRpaLogs() {
       return;
     }
     logEl.textContent = logs.map((it, idx) => {
-      const tag = it.ok ? '✅ 成功' : '⚠️ 失败';
+      const tag = it.ok ? '[OK]' : '[WARN]';
       const mode = it.dry_run ? '预览' : '实操';
       const steps = (it.steps || []).map(s => '   · ' + s).join('\n');
       return `[${idx + 1}] ${it.ts} | ${it.skill} (${mode}) | ${tag} | ${it.message}` + (steps ? '\n' + steps : '');
@@ -1301,49 +2793,49 @@ async function loadRpaLogs() {
 
 async function loadBenchmark() {
   const box = document.getElementById('benchBox');
-  box.innerHTML = '正在测算 12 个月 / 24 个月对比数据...';
+  box.innerHTML = '<span style="color:var(--muted);font-size:12px;">正在测算 12 个月 / 24 个月对比数据...</span>';
   try {
     const res = await api('/api/v3/benchmark');
     const b = res.benchmark;
     const tbl = (title, cmp) => `
-      <h4 style="margin:8px 0 4px;">${title}（推荐：${cmp.recommended_name}）</h4>
-      <table>
-        <thead><tr><th>方案</th><th>预计期末净资产</th><th>最差情况净资产</th><th>最低现金</th><th>比游戏自带AI</th></tr></thead>
-        <tbody>${cmp.strategies.map(s => `
-          <tr>
-            <td><b>${s.name}</b></td>
-            <td>${fmt(s.expected_net_assets)}</td>
-            <td>${fmt(s.worst_net_assets)}</td>
-            <td>${fmt(s.worst_min_cash)}</td>
-            <td style="color:${s.vs_baseline_gain >= 0 ? 'var(--green)' : 'var(--red)'};">${s.vs_baseline_gain >= 0 ? '+' : ''}${fmt(s.vs_baseline_gain)}</td>
-          </tr>`).join('')}
-        </tbody>
-      </table>
+      <div style="font-size:12.5px;font-weight:650;color:var(--ink);margin:10px 0 6px;">${title}（推荐：${escapeHtml(cmp.recommended_name)}）</div>
+      <div style="overflow-x:auto;border:1px solid var(--border);border-radius:8px;">
+        <table class="data-tbl">
+          <thead><tr><th>方案</th><th style="text-align:right;">预计期末净资产</th><th style="text-align:right;">最差情况净资产</th><th style="text-align:right;">最低现金</th><th style="text-align:right;">比自带AI</th></tr></thead>
+          <tbody>${cmp.strategies.map(s => `
+            <tr>
+              <td><b style="color:var(--ink);">${escapeHtml(s.name)}</b></td>
+              <td style="text-align:right;">${fmt(s.expected_net_assets)}</td>
+              <td style="text-align:right;">${fmt(s.worst_net_assets)}</td>
+              <td style="text-align:right;">${fmt(s.worst_min_cash)}</td>
+              <td style="text-align:right;color:${s.vs_baseline_gain >= 0 ? 'var(--green)' : 'var(--red)'};font-weight:600;">${s.vs_baseline_gain >= 0 ? '+' : ''}${fmt(s.vs_baseline_gain)}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
     `;
     box.innerHTML = tbl('12 个月经营对比', b.horizon_12) + tbl('24 个月经营对比', b.horizon_24);
   } catch (e) {
-    box.innerHTML = '测算失败：' + e.message;
+    box.innerHTML = '<span style="color:var(--red);font-size:12px;">测算失败：' + escapeHtml(e.message) + '</span>';
   }
 }
 
-function toggleDetailsDrawer() {
-  const dc = document.getElementById('drawerContent');
-  const open = dc.classList.toggle('open');
-  document.getElementById('drawerToggleBtn').textContent = open ? '收起详细数据与执行画面 ▲' : '展开详细数据与执行画面 ▼';
-}
-
 function openDetailsTab(tabName) {
-  const dc = document.getElementById('drawerContent');
-  if (!dc.classList.contains('open')) toggleDetailsDrawer();
-  const btn = Array.from(document.querySelectorAll('.drawer-tabs button')).find(b => b.getAttribute('onclick').includes(`'${tabName}'`));
-  switchTab(tabName, btn);
-}
-
-function switchTab(tabName, btn) {
-  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('open'));
-  document.querySelectorAll('.drawer-tabs button').forEach(b => b.classList.remove('active'));
-  document.getElementById('tab-' + tabName).classList.add('open');
-  if (btn) btn.classList.add('active');
+  if (tabName === 'rpa') {
+    switchView('rpa');
+  } else if (tabName === 'bench') {
+    switchView('strategy');
+    setTimeout(() => {
+      const el = document.getElementById('benchCard');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  } else {
+    switchView('monitor');
+    setTimeout(() => {
+      const el = document.getElementById(tabName === 'diag' ? 'diagCard' : 'ordersCard');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  }
 }
 
 const LLM_PRESETS = {

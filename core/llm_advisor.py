@@ -173,6 +173,7 @@ class LLMAdvisor:
             "horizon": sim_comparison.get("total_rounds"),
             "risk_style": sim_comparison.get("risk_style"),
             "recommended_strategy": sim_comparison.get("recommended_name"),
+            "strategic_goal": turn_plan.get("strategic_goal"),
             "strategies_summary": strats,
             "turn_actions": turn_plan.get("actions", []),
             "next_round_burn": turn_plan.get("next_round_burn"),
@@ -1047,11 +1048,15 @@ class LLMAdvisor:
                 if tier_raw == "optional" and not rw_txt:
                     rw_txt = default_risk_map.get(cat, "该项为策略选做项，请结合现金流与交期评估风险后再执行。")
 
+                from core.turn_planner import infer_task_domain
+                dom_id, dom_label = infer_task_domain(cat)
                 validated.append({
                     "id": f"llm_{idx+1}_{cat}",
                     "priority": prio,
                     "action_tier": tier_raw,
                     "priority_label": p_label,
+                    "task_domain": str(a.get("task_domain") or dom_id),
+                    "task_domain_label": str(a.get("task_domain_label") or dom_label),
                     "risk_warning": rw_txt,
                     "category": cat,
                     "title": title_s,
@@ -1116,7 +1121,16 @@ class LLMAdvisor:
                 budget_rem = max(0.0, budget_rem - c)
 
         validated.sort(key=lambda x: (tier_order.get(x.get("action_tier", "must"), 1), int(x["priority"]) if x.get("priority") is not None else 9))
-        merged["actions"] = validated[:8]
+        merged["actions"] = validated[:12]
+        merged["task_domain_counts"] = {
+            "all": len(merged["actions"]),
+            "focus": sum(1 for a in merged["actions"] if a.get("action_tier") in ("urgent", "must") and int(a.get("priority", 2) or 2) <= 1),
+            "production": sum(1 for a in merged["actions"] if a.get("task_domain") == "production"),
+            "market": sum(1 for a in merged["actions"] if a.get("task_domain") == "market"),
+            "finance_hr": sum(1 for a in merged["actions"] if a.get("task_domain") == "finance_hr"),
+            "rd_infra": sum(1 for a in merged["actions"] if a.get("task_domain") == "rd_infra"),
+            "optional": sum(1 for a in merged["actions"] if a.get("action_tier") == "optional"),
+        }
         planned_must_spend = sum(
             max(0.0, float(a.get("est_cost", 0.0) or 0.0))
             for a in merged["actions"]
@@ -1166,7 +1180,7 @@ class LLMAdvisor:
                 "严格输出纯 JSON 对象，不要包含额外解释，字段如下：\n"
                 '{"headline":"一句话概括本月核心思路","monthly_tip":"通俗中文提醒","reasoning":["要点1","要点2"],'
                 '"actions":[{"priority":0,"action_tier":"urgent|must|optional","priority_label":"P0 紧急止血|P1 核心必做|P2 推荐推进|选做 · 需评估风险","risk_warning":"选做项必填风险提示，必做项可留空",'
-                '"category":"loan|deliver_orders|warehouse_ops|revenue_push|cost_control|company_expand|build_equipment|staffing|dev_and_market|procurement|production|take_order",'
+                '"category":"loan|deliver_orders|warehouse_ops|revenue_push|cost_control|company_expand|build_equipment|staffing|market_dev|rd_tech|dev_and_market|procurement|production|take_order",'
                 '"title":"动作标题","reason":"原因与量化依据","est_cost":0,"prereq_ok":true,"missing":[],'
                 '"rpa_skill":"必须是 ALLOWED_SKILLS 之一或 null","rpa_params":{},"guide_path":"游戏内点击路径","details":[]}]}\n'
                 f"ALLOWED_SKILLS = {sorted(ALLOWED_RPA_SKILLS)}。\n"

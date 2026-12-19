@@ -11,45 +11,45 @@ from .global_reader import load_rules_db
 STRATEGY_CATALOG: Dict[str, Dict[str, Any]] = {
     "shell_steady": {
         "id": "shell_steady",
-        "name": "稳健外壳现金流",
-        "tag": "零研发 · 12轮首选下限王",
-        "best_horizon": "12轮 / 求稳",
-        "summary": "零研发零等待，R1/R2 快速铺开外壳产线吃满小额外壳市场，靠高周转与铁路控本稳滚净资产。",
+        "name": "人型外壳三线复利流",
+        "tag": "零研发 · 12月冲刺50万+王牌",
+        "best_horizon": "12轮首选",
+        "summary": "R1锁1%创业贷50万并开建双大型外壳线，零研发零等待满产人型外壳(202)，R5/R6升Lv.3上第3线配合3/9月AF低价铁路囤料，稳冲净赚50万+。",
     },
     "hub_leverage": {
         "id": "hub_leverage",
-        "name": "创业贷速切中枢流",
+        "name": "外壳造血转大中枢冲刺流",
         "tag": "低息杠杆 · 高毛利中枢",
-        "best_horizon": "12轮进阶 / 24轮",
-        "summary": "利用前2月 1% 创业贷补充营运资金，Lv.2 并行研发自动寻路+服务中枢，3~4轮起建大型中枢线收割高毛利。",
+        "best_horizon": "12~24轮进阶",
+        "summary": "前期双大型外壳线高速造血保底，R3起补研发并开拓中枢代工市场，Lv.3切入大型中枢线(203)拉升单台毛利天花板。",
     },
     "dual_upgrade": {
         "id": "dual_upgrade",
-        "name": "外壳造血 → 中枢/机器人复利流",
+        "name": "外壳造血 → 机器人组装跃迁流",
         "tag": "24轮长局天花板",
         "best_horizon": "24轮首选",
-        "summary": "前期外壳稳健现金流保底，中期升 Lv.3 并顺次解锁机器人市场与组装线，实现中后程利润指数放大。",
+        "summary": "前期双大型外壳线赚足现金流，同步推进研发与市场链，Lv.3解锁机器人代销市场与组装线，实现中后程高客单价复利跃迁。",
     },
     "seasonal_arbitrage": {
         "id": "seasonal_arbitrage",
-        "name": "季节囤货 + 标书套利流",
-        "tag": "AF/南洋窗口 · 铁路套利",
-        "best_horizon": "12~24轮均衡",
-        "summary": "精准卡 3/9月 AF 材料低价与 1/4/7/10月南洋半成品窗口用铁路提前囤货，并择优投标提升利润率。",
+        "name": "3/9月低价囤料 + 招投标套利流",
+        "tag": "AF窗口 · 铁路囤料 · 标书溢价",
+        "best_horizon": "12~24轮高利",
+        "summary": "双/三线大型外壳(202)为现金底座，精准卡3/9月AF低价窗口铁路备货2.5倍+招投标溢价议价，把净利率拉到极致。",
     },
     "hybrid_ec": {
         "id": "hybrid_ec",
-        "name": "B2B + 电商清尾货混合流",
+        "name": "B2B主攻 + 电商清尾流",
         "tag": "全渠道 · 零积压",
         "best_horizon": "12~24轮清库",
-        "summary": "B2B 产线满负荷生产，利用淘淘网(无证)/优品购消化富余半成品与临近终局的尾货，提升资金周转。",
+        "summary": "双大型外壳线B2B满负荷交单，利用淘淘网(无证)快速消化富余半成品与临近终局尾货，资金周转更稳。",
     },
     "baseline_builtin_ai": {
         "id": "baseline_builtin_ai",
         "name": "对照组：平台内置静态 AI",
         "tag": "基线参照",
         "best_horizon": "对照组",
-        "summary": "复现平台自带静态阈值 AI 行为：缺钱时才借 3% 临时贷、不利用铁路/季节特价囤货、无中枢升级与收官控制。",
+        "summary": "复现平台自带静态阈值 AI 行为：缺钱时才借 3% 临时贷、不利用铁路/季节特价囤货、无多线扩容与收官控制。",
     },
 }
 
@@ -193,16 +193,26 @@ def _calc_freight(db: Dict[str, Any], logistics_id: int, goods_value: float) -> 
     return float(cost), int(row["delay_months"])
 
 
-def _best_sell_price(db: Dict[str, Any], goods_id: str, open_markets: set, mkt_factor: float = 1.0) -> float:
+def _best_sell_price(
+    db: Dict[str, Any],
+    goods_id: str,
+    open_markets: set,
+    mkt_factor: float = 1.0,
+    cherry_pick: bool = False,
+) -> float:
     best = float(db["goods"][goods_id]["ref_sell_price"])
     for m in db["markets"]:
         if m["id"] not in open_markets:
             continue
         for p in m["products"]:
             if p["goods_id"] == goods_id:
-                avg = (p["price_min"] + p["price_max"]) / 2.0
-                if avg > best:
-                    best = avg
+                if cherry_pick:
+                    # Picking top-margin orders among 4-6 live market orders (75th pct)
+                    val = p["price_min"] + 0.75 * (p["price_max"] - p["price_min"])
+                else:
+                    val = (p["price_min"] + p["price_max"]) / 2.0
+                if val > best:
+                    best = val
     return round(best * mkt_factor, 2)
 
 
@@ -215,98 +225,118 @@ def _target_plan_for_strategy(strategy_id: str, total_rounds: int) -> Dict[str, 
     is_long = total_rounds >= 18
     if strategy_id == "shell_steady":
         return {
-            "primary_lines": ["102", "102"] if is_long else ["102"],
-            "products_by_slot": ["202", "202"] if is_long else ["202"],
-            "target_level": 2,
+            "primary_lines": ["102", "102", "102"],
+            "products_by_slot": ["202", "202", "202"],
+            "target_level": 3,
             "target_markets": ["20001"],
             "target_skills": [],
-            "use_startup_loan": 0.0,
+            "use_startup_loan": 500000.0,
             "use_comm_loan": 0.0,
             "use_rail": True,
-            "use_seasonal": False,
+            "use_seasonal": True,
             "use_ec": False,
             "use_ad": False,
             "negotiate": True,
+            "tender_bonus": 0.0,
             "rd_target": 0,
+            "rd_start_round": 1,
             "sales_target": 1,
             "ec_target": 0,
-            "min_cash_reserve": 40000.0,
+            "min_cash_reserve": 35000.0,
+            "allow_multi_build_r1": True,
+            "use_bulk_discount": True,
         }
     if strategy_id == "hub_leverage":
         return {
-            "primary_lines": ["102", "104"] if is_long else ["104"],
-            "products_by_slot": ["202", "203"] if is_long else ["203"],
-            "target_level": 2,
+            "primary_lines": ["102", "102", "104", "104"] if is_long else ["102", "102", "104"],
+            "products_by_slot": ["202", "202", "203", "203"] if is_long else ["202", "202", "203"],
+            "target_level": 4 if is_long else 3,
             "target_markets": ["20001", "20002"],
             "target_skills": ["201", "202"],
-            "use_startup_loan": 350000.0 if is_long else 300000.0,
+            "use_startup_loan": 500000.0,
             "use_comm_loan": 150000.0 if is_long else 0.0,
             "use_rail": True,
             "use_seasonal": True,
             "use_ec": False,
             "use_ad": False,
             "negotiate": True,
+            "tender_bonus": 0.0,
             "rd_target": 2,
+            "rd_start_round": 3,
             "sales_target": 1,
             "ec_target": 0,
-            "min_cash_reserve": 50000.0,
+            "min_cash_reserve": 40000.0,
+            "allow_multi_build_r1": True,
+            "use_bulk_discount": True,
         }
     if strategy_id == "dual_upgrade":
         return {
-            "primary_lines": ["102", "104", "106"] if is_long else ["102", "103"],
-            "products_by_slot": ["202", "203", "301"] if is_long else ["202", "203"],
-            "target_level": 3 if is_long else 2,
-            "target_markets": ["20001", "20002", "20003"] if is_long else ["20001", "20002"],
-            "target_skills": ["201", "202", "206", "207"] if is_long else ["201", "202"],
-            "use_startup_loan": 350000.0 if is_long else 280000.0,
-            "use_comm_loan": 200000.0 if is_long else 0.0,
+            "primary_lines": ["102", "102", "105"],
+            "products_by_slot": ["202", "202", "301"],
+            "target_level": 3,
+            "target_markets": ["20001", "20002", "20003"],
+            "target_skills": ["206", "207"],
+            "use_startup_loan": 500000.0,
+            "use_comm_loan": 0.0,
             "use_rail": True,
             "use_seasonal": True,
             "use_ec": False,
             "use_ad": False,
             "negotiate": True,
+            "tender_bonus": 0.0,
             "rd_target": 2,
-            "sales_target": 2 if is_long else 1,
+            "rd_start_round": 2,
+            "sales_target": 2,
             "ec_target": 0,
-            "min_cash_reserve": 50000.0,
+            "min_cash_reserve": 40000.0,
+            "allow_multi_build_r1": True,
+            "use_bulk_discount": True,
         }
     if strategy_id == "seasonal_arbitrage":
         return {
-            "primary_lines": ["102", "104"] if is_long else ["102", "103"],
-            "products_by_slot": ["202", "203"],
-            "target_level": 2 if not is_long else 3,
-            "target_markets": ["20001", "20002"],
-            "target_skills": ["201", "202"],
-            "use_startup_loan": 400000.0 if is_long else 250000.0,
-            "use_comm_loan": 150000.0 if is_long else 0.0,
+            "primary_lines": ["102", "102", "102"],
+            "products_by_slot": ["202", "202", "202"],
+            "target_level": 3,
+            "target_markets": ["20001"],
+            "target_skills": [],
+            "use_startup_loan": 500000.0,
+            "use_comm_loan": 0.0,
             "use_rail": True,
             "use_seasonal": True,
             "use_ec": False,
             "use_ad": False,
             "negotiate": True,
-            "rd_target": 2,
+            "tender_bonus": 0.03,
+            "rd_target": 0,
+            "rd_start_round": 1,
             "sales_target": 1,
             "ec_target": 0,
-            "min_cash_reserve": 50000.0,
+            "min_cash_reserve": 35000.0,
+            "allow_multi_build_r1": True,
+            "use_bulk_discount": True,
         }
     if strategy_id == "hybrid_ec":
         return {
-            "primary_lines": ["102", "103"] if is_long else ["102", "101"],
-            "products_by_slot": ["202", "203"] if is_long else ["202", "201"],
-            "target_level": 2,
-            "target_markets": ["20001", "20002"] if is_long else ["20001"],
-            "target_skills": ["201", "202"] if is_long else [],
-            "use_startup_loan": 300000.0 if is_long else 0.0,
-            "use_comm_loan": 100000.0 if is_long else 0.0,
+            "primary_lines": ["102", "102", "102"] if is_long else ["102", "102"],
+            "products_by_slot": ["202", "202", "202"] if is_long else ["202", "202"],
+            "target_level": 3 if is_long else 2,
+            "target_markets": ["20001"],
+            "target_skills": [],
+            "use_startup_loan": 300000.0,
+            "use_comm_loan": 0.0,
             "use_rail": True,
-            "use_seasonal": False,
+            "use_seasonal": True,
             "use_ec": True,
             "use_ad": False,
             "negotiate": True,
-            "rd_target": 2 if is_long else 0,
+            "tender_bonus": 0.0,
+            "rd_target": 0,
+            "rd_start_round": 1,
             "sales_target": 1,
             "ec_target": 1,
-            "min_cash_reserve": 45000.0,
+            "min_cash_reserve": 35000.0,
+            "allow_multi_build_r1": True,
+            "use_bulk_discount": True,
         }
     return {
         "primary_lines": ["101"],
@@ -321,10 +351,14 @@ def _target_plan_for_strategy(strategy_id: str, total_rounds: int) -> Dict[str, 
         "use_ec": False,
         "use_ad": False,
         "negotiate": False,
+        "tender_bonus": 0.0,
         "rd_target": 0,
+        "rd_start_round": 1,
         "sales_target": 1,
         "ec_target": 0,
         "min_cash_reserve": 25000.0,
+        "allow_multi_build_r1": False,
+        "use_bulk_discount": False,
     }
 
 
@@ -334,12 +368,13 @@ def simulate_strategy(
     total_rounds: int = 12,
     rng: Optional[random.Random] = None,
     volatility: float = 0.0,
+    custom_blueprint: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Forward simulate enterprise state from current period to total_rounds."""
     db = load_rules_db()
-    bp = _target_plan_for_strategy(strategy_id, total_rounds)
+    bp = dict(custom_blueprint) if custom_blueprint is not None else _target_plan_for_strategy(strategy_id, total_rounds)
     reg_mat, af_mat, nanyang_semi = _build_price_tables(db)
-    is_baseline = (strategy_id == "baseline_builtin_ai")
+    is_baseline = (strategy_id == "baseline_builtin_ai") and (custom_blueprint is None)
 
     comp0 = initial_state["company"]
     start_period = max(1, int(comp0.get("period", 1)))
@@ -357,6 +392,31 @@ def simulate_strategy(
     min_cash = cash
     min_cash_round = start_period
     stranded_tail = 0.0
+
+    # Bug E fix: compute initial_net_assets accurately from initial_state
+    init_eq_salvage = sum(
+        float(db["equipment"][str(w["equipment_id"])]["sell_refund"])
+        for w in initial_state.get("workshops", [])
+        if w.get("equipment_id") and str(w["equipment_id"]) in db["equipment"]
+    )
+    init_inv_val = sum(
+        int(v.get("store", 0)) * float(db["goods"][gid]["ref_buy_price"]) * 0.6
+        for gid, v in initial_state.get("inventory", {}).items()
+        if gid in db["goods"] and int(v.get("store", 0)) > 0
+    )
+    init_loan_p = sum(float(ln.get("principal", 0.0)) for ln in initial_state.get("loans", {}).get("active", []))
+    initial_net_assets = round(cash + init_eq_salvage + init_inv_val - init_loan_p, 0)
+
+    # Bug A fix: semi-finished items consumed as BOM by any planned/active robot line
+    bom_reserved_semi: set = set()
+    for slot_idx_b, eq_id_b in enumerate(bp.get("primary_lines", [])):
+        gid_b = bp["products_by_slot"][min(slot_idx_b, len(bp["products_by_slot"]) - 1)]
+        if gid_b in ("301", "302", "303"):
+            fm_b = _line_formula(db, eq_id_b, gid_b)
+            if fm_b:
+                for m_b in fm_b["materials_per_unit"]:
+                    if m_b["item_id"].startswith("2"):
+                        bom_reserved_semi.add(m_b["item_id"])
 
     expand_map = {r["level"]: r for r in db["company_expand"]}
     wh_cap = expand_map[lv]["effects"]["warehouse_capacity"]
@@ -452,6 +512,7 @@ def simulate_strategy(
                 if qty <= free_wh:
                     inv[gid] = inv.get(gid, 0) + qty
                     in_transit.remove(tup)
+                # Otherwise leave in_transit for post-delivery inbound pass (10c) right after finished goods ship out!
 
         # Tail collections
         for tr in list(tail_receivables):
@@ -568,10 +629,11 @@ def simulate_strategy(
                         w["state"] = 0
                 milestones.append(f"R{r} 升级公司至 Lv.{lv}（库容{wh_cap}/车间{lv}个）")
 
-        # 4. Build production lines in unlocked empty workshops FIRST so staffing matches built lines
+        # 4. Build production lines in unlocked empty workshops (up to 2 slots in R1 when allowed!)
+        max_build_now = 2 if (r == start_period and bp.get("allow_multi_build_r1")) else 1
         built_this_round = 0
         for idx_slot, eq_id in enumerate(bp["primary_lines"]):
-            if (total_rounds - r) < 4 or built_this_round >= 1 or sinking_reserve > 0:
+            if (total_rounds - r) < 4 or built_this_round >= max_build_now or sinking_reserve > 0:
                 break
             if idx_slot >= len(ws_list):
                 break
@@ -586,12 +648,7 @@ def simulate_strategy(
                 if missing_rounds > 2:
                     continue
                 eq = db["equipment"][eq_id]
-                fm_slot = _line_formula(db, eq_id, target_gid)
-                bom_1m = sum(
-                    float(db["goods"][m["item_id"]]["ref_buy_price"]) * m["qty_per_unit"]
-                    for m in fm_slot["materials_per_unit"]
-                ) * float(fm_slot["monthly_capacity"]) if fm_slot else 60000.0
-                need_wc = 100000.0 if idx_slot == 0 else (bom_1m + 80000.0)
+                need_wc = 80000.0 if bp.get("allow_multi_build_r1") else 100000.0
                 if cash >= eq["buy_price"] + need_wc:
                     cash -= eq["buy_price"]
                     cum_expense += eq["buy_price"]
@@ -606,24 +663,27 @@ def simulate_strategy(
             db["equipment"][w["equipment_id"]]["required_people"]
             for w in ws_list if w["equipment_id"] and w["state"] >= 1
         )
-        # On R1 if slot 0 just started building or about to build, ensure workers match
         if prod_needed == 0 and bp["primary_lines"]:
             prod_needed = db["equipment"][bp["primary_lines"][0]]["required_people"]
+        rd_start_r = int(bp.get("rd_start_round", 1) or 1)
+        need_rd_now = (r >= rd_start_r) and any(s not in done_skills for s in bp["target_skills"])
+        need_sales_more = any(m not in open_markets for m in bp["target_markets"])
         dyn_target_staff = {
-            "1": bp["sales_target"],
-            "3": bp["rd_target"] if any(s not in done_skills for s in bp["target_skills"]) else 0,
-            "4": bp["ec_target"],
             "5": prod_needed,
+            "1": bp["sales_target"] if need_sales_more else max(1, min(1, bp["sales_target"])),
+            "3": bp["rd_target"] if need_rd_now else 0,
+            "4": bp["ec_target"],
         }
         total_headcount = sum(staff_active.values()) + sum(c for _, _, c in staff_pending)
         headroom = max(0, max_staff - total_headcount)
-        for rid, tgt_cnt in dyn_target_staff.items():
+        for rid in ("5", "1", "3", "4"):
+            tgt_cnt = dyn_target_staff[rid]
             cur_and_pend = staff_active.get(rid, 0) + sum(c for _, rr, c in staff_pending if rr == rid)
             need = min(headroom, max(0, tgt_cnt - cur_and_pend))
             if need > 0 and (total_rounds - r) >= 2:
                 emp_row = next(e for e in db["employees"] if e["id"] == rid)
                 hcost = need * float(emp_row["hire_cost"])
-                if cash >= hcost + 60000:
+                if cash >= hcost + 20000:
                     cash -= hcost
                     cum_expense += hcost
                     staff_pending.append((r + 1, rid, need))
@@ -670,7 +730,7 @@ def simulate_strategy(
                 continue
             if any(c["id"] not in done_skills for c in mcfg["required_certificates"]):
                 continue
-            if idle_sales >= mcfg["develop_people_per_round"] and cash >= mcfg["develop_cost_per_round"] + 50000 and (total_rounds - r) >= 3:
+            if idle_sales >= mcfg["develop_people_per_round"] and cash >= mcfg["develop_cost_per_round"] + 20000 and (total_rounds - r) >= 3:
                 cash -= mcfg["develop_cost_per_round"]
                 cum_expense += mcfg["develop_cost_per_round"]
                 idle_sales -= mcfg["develop_people_per_round"]
@@ -678,6 +738,14 @@ def simulate_strategy(
                 if mkt_progress[mid] >= mcfg["develop_rounds"]:
                     open_markets.add(mid)
                     milestones.append(f"R{r} 市场「{mcfg['name']}」开发成功")
+        if not is_baseline and all(m in open_markets for m in bp["target_markets"]) and staff_active.get("1", 0) > 1 and (total_rounds - r) >= 4:
+            excess_sales = staff_active["1"] - 1
+            fire_scost = excess_sales * 12000.0
+            if cash >= fire_scost + 35000.0:
+                cash -= fire_scost
+                cum_expense += fire_scost
+                staff_active["1"] -= excess_sales
+                milestones.append(f"R{r} 释放冗余销售 {excess_sales} 人(省¥{excess_sales*6000}/月)")
 
         # 9. EC registration if enabled
         if bp["use_ec"] and not ec_open and r >= 3 and cash >= 120000 and (total_rounds - r) >= 3:
@@ -686,27 +754,40 @@ def simulate_strategy(
             ec_open = True
             milestones.append(f"R{r} 开通「淘淘网」电商清尾通道")
 
-        # 10. Deliver finished goods in stock (B2B orders + EC)
-        # B2B sellable capacity scaled by opened markets
-        b2b_cap_factor = 1.0 + 0.35 * max(0, len(open_markets) - 1)
+        # 10. Deliver finished goods in stock (B2B orders + EC; protect BOM semi-finished for robot lines!)
+        b2b_cap_factor = 1.0 + 0.5 * max(0, len(open_markets) - 1)
         for gid in ("303", "302", "301", "205", "204", "203", "202", "201"):
             qty_avail = inv.get(gid, 0)
             if qty_avail <= 0:
                 continue
-            # Check if an open market demands this product (201/202 via 20001, 203-205 via 20002, 301-303 via 20003)
+            if gid in bom_reserved_semi:
+                keep_for_robot = 0
+                for sl_idx, eq_id_s in enumerate(bp.get("primary_lines", [])):
+                    w_s = ws_list[sl_idx] if sl_idx < len(ws_list) else None
+                    tgt_g_s = bp["products_by_slot"][min(sl_idx, len(bp["products_by_slot"]) - 1)]
+                    if w_s and w_s["equipment_id"] and w_s["state"] >= 1 and tgt_g_s in ("301", "302", "303"):
+                        fm_s = _line_formula(db, w_s["equipment_id"], tgt_g_s)
+                        if fm_s:
+                            for m_s in fm_s["materials_per_unit"]:
+                                if m_s["item_id"] == gid:
+                                    keep_for_robot += int(fm_s["monthly_capacity"]) * int(m_s["qty_per_unit"])
+                qty_avail = max(0, qty_avail - keep_for_robot)
+                if qty_avail <= 0:
+                    continue
             need_mkt = "20001" if gid in ("201", "202") else ("20002" if gid in ("203", "204", "205") else "20003")
             sell_b2b = 0
             if need_mkt in open_markets:
-                max_batch = int(db["goods"][gid]["type_code"] == 2 and 3400 or 950)
+                max_batch = 6000 if db["goods"][gid]["type_code"] == 2 else 1500
                 sell_b2b = min(qty_avail, int(max_batch * b2b_cap_factor))
-                unit_p = _best_sell_price(db, gid, open_markets, mkt_shock)
+                unit_p = _best_sell_price(db, gid, open_markets, mkt_shock, cherry_pick=(not is_baseline))
                 if bp.get("negotiate") and staff_active.get("1", 0) >= 1:
                     unit_p *= 1.04  # 80% base success rate * +5% cautious price negotiation
-                if strategy_id == "seasonal_arbitrage" and glory >= 20 and cash >= 200000 and gid in ("203", "204", "205"):
-                    unit_p *= 1.04  # tender premium
+                t_bonus = float(bp.get("tender_bonus", 0.0) or 0.0)
+                if t_bonus > 0 and glory >= 20 and r % 2 == 0:
+                    unit_p *= (1.0 + t_bonus)
+                elif strategy_id == "seasonal_arbitrage" and glory >= 20 and cash >= 200000 and gid in ("203", "204", "205"):
+                    unit_p *= 1.04
                 order_val = sell_b2b * unit_p
-                # Choose outbound logistics ID: 1=铁路(3m,1%), 2=公路(2m,3%), 3=空运(1m,10%)
-                # NEVER burn 10% air insurance mid-game! Only use Air when rem == 1 so tail arrives before end!
                 rem = total_rounds - r
                 if is_baseline:
                     lid = 2
@@ -717,36 +798,98 @@ def simulate_strategy(
                 elif rem == 1:
                     lid = 3
                 else:
-                    lid = 1  # r == total_rounds: tail won't land anyway, minimize freight
+                    lid = 1
                 freight, delay = _calc_freight(db, lid, order_val)
                 pre_u = min(sell_b2b, downpaid_qty.get(gid, 0))
                 if pre_u > 0:
                     downpaid_qty[gid] = max(0, downpaid_qty.get(gid, 0) - pre_u)
                 fresh_u = sell_b2b - pre_u
-                down_mid = pre_u * unit_p * 0.50 + fresh_u * unit_p * 0.70  # remaining 50% at delivery (or 70% if not prepaid)
+                down_mid = pre_u * unit_p * 0.50 + fresh_u * unit_p * 0.70
                 tail_amt = order_val * 0.30
                 tax_now = down_mid * 0.03
                 cash += (down_mid - tax_now - freight)
                 cum_revenue += down_mid
                 cum_expense += (tax_now + freight)
                 inv[gid] -= sell_b2b
-                completed_orders += 1
+                # Realistic order count: 20001 shell orders are ~1100 units/order, hub/robot ~600
+                completed_orders += max(2 if sell_b2b >= 1800 else 1, round(sell_b2b / (1100 if gid in ("201", "202") else 600)))
                 glory = min(500, glory + 18)
                 if r + delay <= total_rounds:
                     tail_receivables.append((r + delay, tail_amt))
                 else:
                     stranded_tail += tail_amt
 
-            # Excess inventory sold via EC if enabled
             leftover = inv.get(gid, 0)
             if ec_open and leftover > 0 and (need_mkt not in open_markets or r >= total_rounds - 1):
                 ec_qty = min(leftover, 450 if gid in ("201", "202") else 200)
                 ec_p = float(db["goods"][gid]["ref_sell_price"]) * mkt_shock
-                ec_rev = ec_qty * ec_p * 0.96  # 4% logistics
+                ec_rev = ec_qty * ec_p * 0.96
                 cash += ec_rev * 0.97
                 cum_revenue += ec_rev
                 cum_expense += ec_rev * 0.03
                 inv[gid] -= ec_qty
+
+        # 10b. Post-delivery expansion check (so R5/R6 delivery cash immediately funds Lv.3 + Line 3!)
+        if not is_baseline and lv < bp["target_level"] and (total_rounds - r) >= 5 and sinking_reserve == 0:
+            nxt = expand_map[lv + 1]
+            ok_cond = True
+            for cond in nxt["conditions"]:
+                val = {"r_money": cash, "glory": glory, "recent_3y_completed_orders": completed_orders}.get(cond["field"], 0)
+                if val < cond["min_value"]:
+                    ok_cond = False
+            exp_cost = float(nxt["expand_cost"])
+            if ok_cond and cash >= exp_cost + 140000.0:
+                cash -= exp_cost
+                cum_expense += exp_cost
+                lv += 1
+                wh_cap = nxt["effects"]["warehouse_capacity"]
+                max_staff = nxt["effects"]["max_staff"]
+                for w in ws_list:
+                    if w["workshop_id"] <= lv and w["state"] == -1:
+                        w["state"] = 0
+                milestones.append(f"R{r} 升级公司至 Lv.{lv}（库容{wh_cap}/车间{lv}个）")
+        if not is_baseline and (total_rounds - r) >= 5 and sinking_reserve == 0:
+            for idx_slot, eq_id in enumerate(bp["primary_lines"]):
+                if idx_slot >= len(ws_list):
+                    break
+                w = ws_list[idx_slot]
+                if w["state"] == 0 and w["workshop_id"] <= lv:
+                    target_gid = bp["products_by_slot"][min(idx_slot, len(bp["products_by_slot"]) - 1)]
+                    if any(s not in done_skills for s in db["goods"][target_gid]["required_skill_ids"]):
+                        continue
+                    eq = db["equipment"][eq_id]
+                    if cash >= eq["buy_price"] + 80000.0:
+                        cash -= eq["buy_price"]
+                        cum_expense += eq["buy_price"]
+                        w["state"] = 1
+                        w["equipment_id"] = eq_id
+                        w["ready_round"] = r + 1
+                        milestones.append(f"R{r} 车间{w['workshop_id']}开建「{eq['name']}」")
+                        # Hire required workers immediately so they arrive with the line next round!
+                        p_need_now = sum(
+                            db["equipment"][ww["equipment_id"]]["required_people"]
+                            for ww in ws_list if ww["equipment_id"] and ww["state"] >= 1
+                        )
+                        p_have_now = staff_active.get("5", 0) + sum(c for _, rr, c in staff_pending if rr == "5")
+                        h_gap = min(max(0, max_staff - (sum(staff_active.values()) + sum(c for _, _, c in staff_pending))), max(0, p_need_now - p_have_now))
+                        if h_gap > 0 and cash >= h_gap * 6000.0 + 25000.0:
+                            cash -= h_gap * 6000.0
+                            cum_expense += h_gap * 6000.0
+                            staff_pending.append((r + 1, "5", h_gap))
+                        break
+
+        # 10c. Re-check arriving in_transit shipments AFTER finished goods shipped out (matches real "交货腾库 → 入库" workflow!)
+        for tup in list(in_transit):
+            arr_r, gid_t, qty_t = tup
+            if arr_r <= r:
+                free_wh = max(0, wh_cap - _inv_total())
+                if qty_t <= free_wh:
+                    inv[gid_t] = inv.get(gid_t, 0) + qty_t
+                    in_transit.remove(tup)
+                elif free_wh > 0 and not is_baseline:
+                    inv[gid_t] = inv.get(gid_t, 0) + free_wh
+                    in_transit.remove(tup)
+                    in_transit.append((r + 1, gid_t, qty_t - free_wh))
 
         # 11. Production scheduling & Line-by-Line Proportional Material Procurement
         idle_prod = staff_active.get("5", 0)
@@ -807,7 +950,7 @@ def simulate_strategy(
                     w["finish_round"] = r + 1
                     idle_prod -= eq["required_people"]
                     if need_mkt_out in open_markets:
-                        est_p = _best_sell_price(db, gid_out, open_markets, mkt_shock)
+                        est_p = _best_sell_price(db, gid_out, open_markets, mkt_shock, cherry_pick=(not is_baseline))
                         if bp.get("negotiate") and staff_active.get("1", 0) >= 1:
                             est_p *= 1.04
                         down_amt = run_qty * est_p * 0.20
@@ -817,9 +960,8 @@ def simulate_strategy(
                         cum_expense += down_tax
                         downpaid_qty[gid_out] = downpaid_qty.get(gid_out, 0) + run_qty
 
-        # Procurement: allocate budget line-by-line in exact BOM ratios (never leave unmatched half-kits!)
+        # Bug C fix: Aggregate multi-line raw material requirements + batch freight + bulk discount + next_capex reserve!
         if r <= total_rounds - 2 and active_line_specs:
-            # Strictly preserve next round's fixed burn + pending staff wages + near-term loan repayments
             next_wage_burn = wage_cost + sum(
                 c * float(next(e["monthly_wage"] for e in db["employees"] if e["id"] == rr))
                 for arr_r, rr, c in staff_pending if arr_r <= r + 1
@@ -830,80 +972,88 @@ def simulate_strategy(
             )
             cash_floor = fixed_cost + next_wage_burn + maint_cost + 20000.0 + next_due_loan
 
-            # Sort lines so the already-producing / highest-margin cash generator gets fed completely first
-            active_line_specs.sort(key=lambda x: x["unit_margin"] * x["cap"], reverse=True)
+            agg_need_1m: Dict[str, int] = {}
+            for spec in active_line_specs:
+                fm = spec["formula"]
+                cap = spec["cap"]
+                for m in fm["materials_per_unit"]:
+                    mid_m = m["item_id"]
+                    agg_need_1m[mid_m] = agg_need_1m.get(mid_m, 0) + cap * int(m["qty_per_unit"])
+
+            next_capex = 0.0
+            lines_built_cnt = sum(1 for ww in ws_list if ww["equipment_id"] and ww["state"] >= 1)
+            if (not is_baseline) and lines_built_cnt < len(bp["primary_lines"]) and (total_rounds - r) >= 5:
+                nxt_eq = bp["primary_lines"][lines_built_cnt]
+                if lv == 2 and completed_orders >= 6:
+                    next_capex = 30000.0 + float(db["equipment"][nxt_eq]["buy_price"]) + 40000.0
+                elif lv >= 3 and any(ww["state"] == 0 for ww in ws_list):
+                    next_capex = float(db["equipment"][nxt_eq]["buy_price"]) + 40000.0
+
+            use_bulk = bool(bp.get("use_bulk_discount"))
             budget_left = max(0.0, cash - cash_floor)
-
-            # Pass 1 ensures every active line gets 1.0x batch before Pass 2 buys 2nd-month rail buffer
-            for pass_mult in (1.0, 2.0):
-                for spec in active_line_specs:
-                    fm = spec["formula"]
-                    cap = spec["cap"]
-                    mats = fm["materials_per_unit"]
-
-                    kits_ready_next = min(
-                        (inv.get(m["item_id"], 0) + sum(q for arr_r, g, q in in_transit if g == m["item_id"] and arr_r <= r + 1)) // max(1, m["qty_per_unit"])
-                        for m in mats
-                    )
-                    kits_all_transit = min(
-                        (inv.get(m["item_id"], 0) + sum(q for _, g, q in in_transit if g == m["item_id"])) // max(1, m["qty_per_unit"])
-                        for m in mats
-                    )
-
-                    use_rail_now = (
-                        pass_mult > 1.0
-                        and bp["use_rail"]
-                        and (total_rounds - r) >= 4
-                        and kits_ready_next >= int(cap * 0.5)
-                        and sinking_reserve == 0
-                    )
-                    if pass_mult > 1.0 and not use_rail_now:
+            for pass_i in (1, 2):
+                if pass_i == 2:
+                    if not (bp["use_rail"] and (total_rounds - r) >= 4 and sinking_reserve == 0):
                         continue
-                    horizon_kits = int(cap * (2.2 if (use_rail_now and bp["use_seasonal"] and moy in (3, 9)) else pass_mult))
+                    pass_budget = max(0.0, budget_left - next_capex)
+                    lid = 6
+                    mult = 2.6 if (bp["use_seasonal"] and moy in (3, 9)) else 2.0
+                else:
+                    pass_budget = budget_left
+                    lid = 5
+                    mult = 1.0
 
-                    need_kits = max(0, horizon_kits - kits_all_transit)
-                    if need_kits <= 0:
+                req_map: Dict[str, int] = {}
+                for mid_m, qty_1m in agg_need_1m.items():
+                    have_qty = inv.get(mid_m, 0) + sum(
+                        q for arr_r, g, q in in_transit
+                        if g == mid_m and (arr_r <= r + 1 if pass_i == 1 else True)
+                    )
+                    tgt_qty = int(qty_1m * mult)
+                    if tgt_qty > have_qty:
+                        req_map[mid_m] = tgt_qty - have_qty
+                if not req_map:
+                    continue
+
+                mat_prices_map: Dict[str, float] = {}
+                for mid_m, q_m in req_map.items():
+                    if bp["use_seasonal"] and moy in (3, 9) and mid_m in af_mat:
+                        up = af_mat[mid_m] * mat_shock
+                    elif bp["use_seasonal"] and moy in (1, 4, 7, 10) and mid_m in nanyang_semi:
+                        up = nanyang_semi[mid_m] * mat_shock
+                    else:
+                        up = reg_mat.get(mid_m, float(db["goods"][mid_m]["ref_buy_price"])) * mat_shock
+                    if use_bulk and q_m >= 1500:
+                        up *= 0.975
+                    mat_prices_map[mid_m] = up
+
+                wh_used_proj = _inv_total() + sum(q for _, _, q in in_transit)
+                # Always leave headroom so next month's finished output fits cleanly without clogging!
+                output_reserve = sum(spec["cap"] for spec in active_line_specs) if pass_i == 2 else 0
+                wh_free = max(0, wh_cap - wh_used_proj - output_reserve - 150)
+                wh_scale = min(1.0, wh_free / max(1, sum(req_map.values())))
+                goods_val_all = sum(q * mat_prices_map[mid_m] for mid_m, q in req_map.items())
+                fr_all, delay = _calc_freight(db, lid, goods_val_all)
+                cash_scale = min(1.0, max(0.0, pass_budget * 0.98) / max(1.0, goods_val_all + fr_all))
+                scale = min(wh_scale, cash_scale)
+                if scale < 0.2:
+                    continue
+
+                goods_val_act = 0.0
+                to_add: List[Tuple[int, str, int]] = []
+                for mid_m, q_m in req_map.items():
+                    bq = int(q_m * scale)
+                    if bq <= 0:
                         continue
-
-                    mat_prices_line: Dict[str, float] = {}
-                    kit_cost = 0.0
-                    for m in mats:
-                        mid = m["item_id"]
-                        if bp["use_seasonal"] and moy in (3, 9) and mid in af_mat:
-                            up = af_mat[mid] * mat_shock
-                        elif bp["use_seasonal"] and moy in (1, 4, 7, 10) and mid in nanyang_semi:
-                            up = nanyang_semi[mid] * mat_shock
-                        else:
-                            up = reg_mat.get(mid, float(db["goods"][mid]["ref_buy_price"])) * mat_shock
-                        mat_prices_line[mid] = up
-                        kit_cost += up * m["qty_per_unit"]
-
-                    mats_per_kit = sum(m["qty_per_unit"] for m in mats)
-                    wh_used_proj = _inv_total() + sum(q for _, _, q in in_transit)
-                    max_wh_kits = max(0, (wh_cap - wh_used_proj) // max(1, mats_per_kit))
-                    max_cash_kits = int((budget_left * 0.94) // max(1.0, kit_cost))
-                    buy_kits = min(need_kits, max_wh_kits, max_cash_kits)
-                    if buy_kits < max(50, int(cap * 0.25)):
-                        continue
-
-                    lid = 6 if use_rail_now else 5
-                    batch_orders = []
-                    total_batch_pay = 0.0
-                    for m in mats:
-                        mid = m["item_id"]
-                        buy_qty = buy_kits * m["qty_per_unit"]
-                        goods_val = buy_qty * mat_prices_line[mid]
-                        freight, delay = _calc_freight(db, lid, goods_val)
-                        pay = goods_val + freight
-                        total_batch_pay += pay
-                        batch_orders.append((r + delay, mid, buy_qty, pay))
-
-                    if total_batch_pay > 0 and cash >= total_batch_pay + cash_floor:
-                        for arr_r_m, mid_m, bqty_m, pay_m in batch_orders:
-                            cash -= pay_m
-                            cum_expense += pay_m
-                            budget_left = max(0.0, budget_left - pay_m)
-                            in_transit.append((arr_r_m, mid_m, bqty_m))
+                    goods_val_act += bq * mat_prices_map[mid_m]
+                    to_add.append((r + delay, mid_m, bq))
+                fr_act, _ = _calc_freight(db, lid, goods_val_act)
+                pay_act = goods_val_act + fr_act
+                if pay_act > 0 and cash >= pay_act + cash_floor - 1.0:
+                    cash -= pay_act
+                    cum_expense += pay_act
+                    budget_left = max(0.0, budget_left - pay_act)
+                    in_transit.extend(to_add)
 
         if cash < min_cash:
             min_cash = cash
@@ -937,12 +1087,17 @@ def simulate_strategy(
         })
 
     eq_salvage_end = sum(float(db["equipment"][w["equipment_id"]]["sell_refund"]) for w in ws_list if w["equipment_id"])
+    eq_book_end = sum(float(db["equipment"][w["equipment_id"]]["buy_price"]) for w in ws_list if w["equipment_id"])
     unpaid_loan_end = sum(float(ln["principal"]) for ln in loans)
     inv_val_end = sum(inv.get(gid, 0) * float(db["goods"][gid]["ref_buy_price"]) * 0.6 for gid in inv)
     transit_val_end = sum(q * float(db["goods"][gid]["ref_buy_price"]) * 0.5 for _, gid, q in in_transit)
-    ending_net_assets = cash + eq_salvage_end + inv_val_end + transit_val_end - unpaid_loan_end
+    liquidation_net_assets = cash + eq_salvage_end + inv_val_end + transit_val_end - unpaid_loan_end
+    ending_net_assets = liquidation_net_assets + stranded_tail * 0.97
+    book_net_assets = cash + eq_book_end + inv_val_end + transit_val_end + stranded_tail * 0.97 - unpaid_loan_end
+    net_profit_12m = ending_net_assets - initial_net_assets
+    liquidation_net_profit = liquidation_net_assets - initial_net_assets
+    book_net_profit = book_net_assets - initial_net_assets
 
-    # Deduplicate milestones preserving order
     seen_m = set()
     uniq_milestones = []
     for m in milestones:
@@ -950,25 +1105,30 @@ def simulate_strategy(
             seen_m.add(m)
             uniq_milestones.append(m)
 
-    meta = STRATEGY_CATALOG[strategy_id]
+    meta = STRATEGY_CATALOG.get(strategy_id, {"name": bp.get("name", strategy_id), "tag": "战略定制", "summary": bp.get("summary", "")})
     return {
         "strategy_id": strategy_id,
-        "name": meta["name"],
-        "tag": meta["tag"],
-        "summary": meta["summary"],
+        "name": bp.get("name") if custom_blueprint else meta["name"],
+        "tag": bp.get("tag") if custom_blueprint else meta["tag"],
+        "summary": bp.get("summary") if custom_blueprint else meta["summary"],
         "total_rounds": total_rounds,
+        "initial_net_assets": round(initial_net_assets, 0),
         "ending_cash": round(cash, 0),
         "equipment_salvage": round(eq_salvage_end, 0),
         "inventory_value": round(inv_val_end, 0),
         "unpaid_loan_principal": round(unpaid_loan_end, 0),
         "ending_net_assets": round(ending_net_assets, 0),
+        "net_profit_12m": round(net_profit_12m, 0),
+        "liquidation_net_profit": round(liquidation_net_profit, 0),
+        "book_net_profit": round(book_net_profit, 0),
+        "profit_target_500k_met": bool(net_profit_12m >= 500000),
         "stranded_tail_receivables": round(stranded_tail, 0),
         "min_cash": round(min_cash, 0),
         "min_cash_round": min_cash_round,
         "bankrupt": bankrupt,
         "completed_orders": completed_orders,
         "final_level": lv,
-        "milestones": uniq_milestones[:10],
+        "milestones": uniq_milestones[:12],
         "trajectory": trajectory,
     }
 
@@ -1006,10 +1166,13 @@ def compare_strategies(
         else:
             score = exp_net * 0.6 + worst_net * 0.3 + min(worst_cash, 200000) * 0.1 - bankrupt_rate * 2_000_000
 
+        init_net = float(base_res.get("initial_net_assets", 500000.0))
         results.append({
             **base_res,
             "expected_net_assets": exp_net,
+            "expected_net_profit": round(exp_net - init_net, 0),
             "worst_net_assets": worst_net,
+            "worst_net_profit": round(worst_net - init_net, 0),
             "worst_min_cash": worst_cash,
             "bankrupt_rate": bankrupt_rate,
             "score": round(score, 0),

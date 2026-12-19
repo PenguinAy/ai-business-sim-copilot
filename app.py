@@ -28,10 +28,11 @@ from core.simulator import (
     make_preset_state,
     run_benchmark_suite,
 )
+from core.strategic_planner import build_strategic_blueprint, get_strategic_options
 from core.turn_planner import build_turn_plan
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-APP_VERSION = "3.6.0"
+APP_VERSION = "3.7.0"
 STARTED_AT = time.time()
 
 
@@ -154,12 +155,23 @@ class ImportStateReq(BaseModel):
     use_llm: bool = False
 
 
+class StrategicPlanReq(BaseModel):
+    product_type: str = "auto"
+    product_id: str = "auto"
+    market_id: str = "auto"
+    total_rounds: Optional[int] = None
+    risk_style: Optional[str] = None
+    use_llm: bool = False
+
+
 V3_STATE: Dict[str, Any] = {
     "source": "r1_standard",
     "source_label": "在线演示场景 · 第 1 个月标准开局",
     "total_rounds": 12,
     "risk_style": "balanced",
     "selected_strategy": "shell_steady",
+    "strategic_goal": {"product_type": "auto", "product_id": "auto", "market_id": "auto"},
+    "strategic_plan": None,
     "global_state": make_preset_state("r1_standard"),
     "sim_comparison": None,
     "turn_plan": None,
@@ -169,7 +181,13 @@ V3_STATE: Dict[str, Any] = {
 }
 
 
-def _state_fingerprint(gs: Dict[str, Any], total_rounds: int, risk_style: str, strategy_id: str) -> str:
+def _state_fingerprint(
+    gs: Dict[str, Any],
+    total_rounds: int,
+    risk_style: str,
+    strategy_id: str,
+    strategic_goal: Optional[Dict[str, Any]] = None,
+) -> str:
     comp = gs.get("company", {})
     mkts = gs.get("markets", {})
     st = gs.get("staff", {})
@@ -180,6 +198,7 @@ def _state_fingerprint(gs: Dict[str, Any], total_rounds: int, risk_style: str, s
         "tr": total_rounds,
         "rs": risk_style,
         "sid": strategy_id,
+        "sg": strategic_goal or {"product_type": "auto", "product_id": "auto", "market_id": "auto"},
         "ws": [(w.get("workshop_id"), w.get("state"), w.get("equipment_id")) for w in gs.get("workshops", [])],
         "mk": sorted((str(k), int(v.get("state", 0) or 0), int(v.get("dev_time", 0) or 0)) for k, v in mkts.items()),
         "od": [(o.get("order_no"), o.get("state")) for o in gs.get("orders", [])],
@@ -218,8 +237,18 @@ def _recompute_v3(
     elif not strategy_id and re_simulate:
         V3_STATE["selected_strategy"] = sim_cmp["recommended_strategy_id"]
 
-    tp = build_turn_plan(gs, strategy_id=V3_STATE["selected_strategy"], total_rounds=tr)
-    fp = _state_fingerprint(gs, tr, rs, V3_STATE["selected_strategy"])
+    sg = V3_STATE.get("strategic_goal") or {"product_type": "auto", "product_id": "auto", "market_id": "auto"}
+    sp = build_strategic_blueprint(
+        gs,
+        product_type=sg.get("product_type", "auto"),
+        product_id=sg.get("product_id", "auto"),
+        market_id=sg.get("market_id", "auto"),
+        total_rounds=tr,
+        risk_style=rs,
+    )
+    V3_STATE["strategic_plan"] = sp
+    tp = build_turn_plan(gs, strategy_id=V3_STATE["selected_strategy"], total_rounds=tr, strategic_goal=sg)
+    fp = _state_fingerprint(gs, tr, rs, V3_STATE["selected_strategy"], sg)
     prev_tp = V3_STATE.get("turn_plan")
     kept_llm = False
     if use_llm and advisor.api_key and advisor.llm_plan_enabled:
@@ -273,6 +302,9 @@ def _v3_payload() -> Dict[str, Any]:
         "total_rounds": V3_STATE["total_rounds"],
         "risk_style": V3_STATE["risk_style"],
         "selected_strategy": V3_STATE["selected_strategy"],
+        "strategic_goal": V3_STATE.get("strategic_goal"),
+        "strategic_plan": V3_STATE.get("strategic_plan"),
+        "strategic_options": get_strategic_options(),
         "global_state": V3_STATE["global_state"],
         "sim_comparison": V3_STATE["sim_comparison"],
         "turn_plan": V3_STATE["turn_plan"],
@@ -468,10 +500,31 @@ def v3_sync_and_plan(req: SyncV3Req):
     return _recompute_v3(total_rounds=req.total_rounds, risk_style=req.risk_style, re_simulate=True, use_llm=req.use_llm)
 
 
+@app.get("/api/v3/strategic_options")
+def v3_strategic_options():
+    return {"ok": True, **get_strategic_options()}
+
+
+@app.post("/api/v3/strategic_plan")
+def v3_strategic_plan(req: StrategicPlanReq):
+    V3_STATE["strategic_goal"] = {
+        "product_type": (req.product_type or "auto").strip().lower(),
+        "product_id": (req.product_id or "auto").strip(),
+        "market_id": (req.market_id or "auto").strip(),
+    }
+    return _recompute_v3(
+        total_rounds=req.total_rounds,
+        risk_style=req.risk_style,
+        re_simulate=(req.total_rounds is not None or req.risk_style is not None or V3_STATE["sim_comparison"] is None),
+        use_llm=req.use_llm,
+    )
+
+
 @app.post("/api/v3/select_strategy")
 def v3_select_strategy(req: SelectStrategyReq):
     horizon_changed = req.total_rounds is not None and int(req.total_rounds) != int(V3_STATE["total_rounds"])
     risk_changed = req.risk_style is not None and req.risk_style != V3_STATE["risk_style"]
+    V3_STATE["strategic_goal"] = {"product_type": "auto", "product_id": "auto", "market_id": "auto"}
     return _recompute_v3(
         total_rounds=req.total_rounds,
         risk_style=req.risk_style,

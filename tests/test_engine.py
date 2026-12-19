@@ -58,9 +58,11 @@ def test_core_architecture():
     assert len(tp2["actions"]) >= 1 and isinstance(tp2["live_orders"], list) and isinstance(tp2["diagnosis"], dict)
     assert tp1.get("monthly_tip") and len(tp1.get("workflow_summary", [])) == 6
     for act in tp1["actions"] + tp2["actions"]:
-        assert act.get("rpa_skill") and "rpa_params" in act and act.get("guide_path")
+        assert (act.get("rpa_skill") or act["category"] == "cost_control") and "rpa_params" in act and act.get("guide_path")
         assert act.get("action_tier") in ("urgent", "must", "optional")
         assert act.get("priority_label")
+        assert act.get("task_domain") in ("production", "market", "finance_hr", "rd_infra")
+        assert act.get("task_domain_label")
         if act["action_tier"] == "optional":
             assert act.get("risk_warning")
 
@@ -218,6 +220,15 @@ def test_core_architecture():
     blocked_exp = next(a for a in merged_ov["actions"] if a["title"] == "超预算升级")
     assert blocked_hire["prereq_ok"] is False and "预算" in blocked_hire["missing"][0]
     assert blocked_exp["prereq_ok"] is False and blocked_exp["action_tier"] == "optional"
+
+    # 11. Strategic AI options, blueprints & 12-month >=500k profit check
+    from core.strategic_planner import build_strategic_blueprint, get_strategic_options
+    opts = get_strategic_options()
+    assert len(opts["product_types"]) == 4 and len(opts["products"]) == 8 and len(opts["markets"]) == 8
+    sp_auto = build_strategic_blueprint(s1, "auto", "auto", "auto", total_rounds=12)
+    assert sp_auto["simulation"]["expected_net_profit_12m"] >= 500000 and sp_auto["simulation"]["bankrupt"] is False
+    assert len(sp_auto["round_roadmap"]) == 12
+    assert cmp12["strategies"][0]["net_profit_12m"] >= 500000 and cmp12["strategies"][0]["bankrupt_rate"] == 0.0
     print("CORE ARCHITECTURE TESTS PASSED!")
 
 
@@ -251,6 +262,12 @@ def test_web_endpoints():
 
     ov = web_app.v3_overview()
     assert ov["ok"] is True and ov["deploy_mode"] == "cloud" and len(ov["turn_plan"]["actions"]) >= 2
+    assert all("task_domain" in a for a in ov["turn_plan"]["actions"])
+
+    sp_opts = web_app.v3_strategic_options()
+    assert sp_opts["ok"] is True and len(sp_opts["products"]) == 8
+    sp_res = web_app.v3_strategic_plan(web_app.StrategicPlanReq(product_type="hub", product_id="203", market_id="20002", total_rounds=12))
+    assert sp_res["ok"] is True and len(sp_res["strategic_plan"]["round_roadmap"]) == 12
 
     synced = web_app.v3_sync_and_plan(web_app.SyncV3Req(source="demo_r2", total_rounds=12, risk_style="balanced", use_llm=False))
     assert synced["source"] == "demo_r2" and synced["global_state"]["company"]["period"] == 2
