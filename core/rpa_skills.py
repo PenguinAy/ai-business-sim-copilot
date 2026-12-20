@@ -422,19 +422,31 @@ def skill_purchase_materials(
         drv.close_popups()
         drv.install_toast_hook()
         drv.js(f"if (typeof ShoppingPage !== 'undefined') ShoppingPage.getInstance().show(String({sup_id}));")
-        time.sleep(0.9)
+        time.sleep(1.0)
         _unfreeze_dialogs(drv)
         steps.append(f"已打开采购商城「{sup_full}」(ID={sup_id})")
+
+        # Only call sp.update() if the initial show() left list_cell empty (calling it
+        # redundantly schedules an async Laya callLater render that resets txt_input to 0).
+        did_fallback_update = bool(drv.js(
+            "(() => {"
+            " if (typeof ShoppingPage === 'undefined') return false;"
+            " const sp = ShoppingPage.getInstance();"
+            " if (!sp || !sp._ui || !sp._ui.list_cell) return false;"
+            " const arr = sp._ui.list_cell.array || [];"
+            " if (arr.length === 0 && sp.update) { try { sp.update(); return true; } catch(e) {} }"
+            " return false;"
+            "})()"
+        ))
+        if did_fallback_update:
+            time.sleep(0.5)
 
         drv.js(
             "(() => {"
             f" const tr = {_json.dumps(transport)};"
             " if (typeof ShoppingPage === 'undefined') return;"
             " const sp = ShoppingPage.getInstance();"
-            " if (!sp || !sp._ui) return;"
-            " if (sp.update) { try { sp.update(); } catch(e) {} }"
-            " if (sp._ui.list_cell && sp._ui.list_cell.refresh) { try { sp._ui.list_cell.refresh(); } catch(e) {} }"
-            " if (!sp._ui.comMoveType) return;"
+            " if (!sp || !sp._ui || !sp._ui.comMoveType) return;"
             " const arts = (typeof BusinessUtil !== 'undefined' && BusinessUtil.getArticleList) ? (BusinessUtil.getArticleList(1) || []) : [];"
             " const key = (tr.indexOf('空') >= 0 || tr.indexOf('飞') >= 0) ? '飞' : (tr.indexOf('公') >= 0 ? '公' : (tr.indexOf('铁') >= 0 ? '铁' : tr));"
             " let idx = arts.findIndex(a => String(a.name || a.title || '').indexOf(key) >= 0);"
@@ -443,15 +455,14 @@ def skill_purchase_materials(
             " try { sp.onEnterFrame(); } catch(e) {}"
             "})()"
         )
-        time.sleep(0.35)
+        time.sleep(0.25)
 
-        fill_info = drv.js(
+        _fill_js = (
             "(() => {"
             f" const want = {_json.dumps(want_items)};"
             " if (typeof ShoppingPage === 'undefined') return JSON.stringify({ok:false, msg:'no ShoppingPage'});"
             " const sp = ShoppingPage.getInstance();"
             " if (!sp || !sp._ui || !sp._ui.list_cell) return JSON.stringify({ok:false, msg:'no list_cell'});"
-            " try { if (sp.update) sp.update(); } catch(e) {}"
             " const comp = (typeof CacheBusiness !== 'undefined') ? CacheBusiness.getInstance().companyData : null;"
             " const p_raw = comp ? Number(comp.period || 1) : 1;"
             " let p_conv = p_raw % 12; if (p_conv === 0) p_conv = 12;"
@@ -482,25 +493,54 @@ def skill_purchase_materials(
             "   }"
             " }"
             " try { sp.onEnterFrame(); } catch(e) {}"
+            " return JSON.stringify({ok:true, isOpen, arrLen: arr.length, filled, skipped});"
+            "})()"
+        )
+        _readback_js = (
+            "(() => {"
+            " if (typeof ShoppingPage === 'undefined') return JSON.stringify({tol_count:0, tol_money:0, pay_text:''});"
+            " const sp = ShoppingPage.getInstance();"
+            " if (!sp || !sp._ui) return JSON.stringify({tol_count:0, tol_money:0, pay_text:''});"
+            " try { sp.onEnterFrame(); } catch(e) {}"
             " let tolCount = 0; let tolMoney = 0;"
             " const gbd = sp.goodsBuyData || {};"
             " for (const gid of Object.keys(gbd)) {"
             "   tolCount += Number(gbd[gid].num || 0);"
             "   tolMoney += Number(gbd[gid].tolPrice || 0);"
             " }"
-            " return JSON.stringify({ok:true, isOpen, arrLen: arr.length, filled, skipped, tol_count: tolCount, tol_money: tolMoney, pay_text: sp._ui.txt_pay_money ? sp._ui.txt_pay_money.text : ''});"
+            " const payText = sp._ui.txt_pay_money ? String(sp._ui.txt_pay_money.text || '') : '';"
+            " return JSON.stringify({tol_count: tolCount, tol_money: tolMoney, pay_text: payText});"
             "})()"
         )
-        time.sleep(0.3)
+        fill_info = drv.js(_fill_js)
         try:
             fobj = _json.loads(fill_info) if isinstance(fill_info, str) else {}
         except Exception:
             fobj = {}
-        cost_txt = fobj.get("pay_text") or "￥0"
+        time.sleep(0.35)
+        rb_raw = drv.js(_readback_js)
+        try:
+            rb = _json.loads(rb_raw) if isinstance(rb_raw, str) else {}
+        except Exception:
+            rb = {}
+        if int(rb.get("tol_count", 0) or 0) == 0 and (fobj.get("filled") or []):
+            fill_info2 = drv.js(_fill_js)
+            try:
+                fobj = _json.loads(fill_info2) if isinstance(fill_info2, str) else fobj
+            except Exception:
+                pass
+            time.sleep(0.3)
+            rb_raw = drv.js(_readback_js)
+            try:
+                rb = _json.loads(rb_raw) if isinstance(rb_raw, str) else {}
+            except Exception:
+                rb = {}
+
+        cost_txt = rb.get("pay_text") or "￥0"
         filled_list = fobj.get("filled") or []
         skipped_list = fobj.get("skipped") or []
-        tol_count = int(fobj.get("tol_count", 0) or 0)
-        tol_money = int(fobj.get("tol_money", 0) or 0)
+        tol_count = int(rb.get("tol_count", 0) or 0)
+        tol_money = int(rb.get("tol_money", 0) or 0)
         is_open = fobj.get("isOpen", True)
         if filled_list:
             steps.append("已填入清单：" + "、".join(f"{x['name']}×{x['qty']}" for x in filled_list))
@@ -541,49 +581,137 @@ def skill_purchase_materials(
                 "message": f"已打开「{sup_full}」并填好清单（未付款，保留画面）：应付 {cost_txt}",
             }
 
+        before_shop_cnt = int(drv.js(
+            "(() => (typeof CacheBusiness !== 'undefined' && CacheBusiness.getInstance().shopItemStoreList) ? CacheBusiness.getInstance().shopItemStoreList.length : 0)()"
+        ) or 0)
         drv.js("if (typeof ShoppingPage !== 'undefined' && ShoppingPage.getInstance().dealSubmitBuy) ShoppingPage.getInstance().dealSubmitBuy();")
-        time.sleep(0.5)
+        time.sleep(0.55)
+
+        confirm_meta_raw = drv.js(
+            "(() => {"
+            " const uiType = (typeof Global !== 'undefined') ? Number(Global.uiType || 0) : 0;"
+            " if (uiType === 0 && typeof ShopPayDialog !== 'undefined') {"
+            "   const spd = ShopPayDialog.getInstance();"
+            "   const numDes = (spd && spd._ui && spd._ui.txt_num_des) ? String(spd._ui.txt_num_des.text || '') : '';"
+            "   const tolDes = (spd && spd._ui && spd._ui.txt_tol_money) ? String(spd._ui.txt_tol_money.text || '') : '';"
+            "   const hasFunc = !!(spd && spd.callFunc != null);"
+            "   return JSON.stringify({uiType, hasFunc, numDes, tolDes});"
+            " }"
+            " if (uiType === 1 && typeof ShopMainInfo !== 'undefined') {"
+            "   const smi = ShopMainInfo.getInstance();"
+            "   return JSON.stringify({uiType, hasFunc: !!(smi && smi.visible), numDes: '', tolDes: ''});"
+            " }"
+            " return JSON.stringify({uiType, hasFunc: false, numDes: '', tolDes: ''});"
+            "})()"
+        )
+        try:
+            cmeta = _json.loads(confirm_meta_raw) if isinstance(confirm_meta_raw, str) else {}
+        except Exception:
+            cmeta = {}
+        ui_type = int(cmeta.get("uiType", 0) or 0)
+        if ui_type == 0 and (not cmeta.get("hasFunc") or "总计0单位" in str(cmeta.get("numDes", ""))):
+            shot2 = _capture_safe(drv)
+            drv.close_popups()
+            err_msg = f"确认弹窗数量为 0（{cmeta.get('numDes') or '弹窗未正常打开'}），已拦截空采购提交"
+            steps.append(err_msg)
+            return {
+                "ok": False,
+                "skill": "purchase_materials",
+                "steps": steps,
+                "data": {"dry_run": False, "cost_preview": cost_txt, "before_cash": before_cash, "after_cash": before_cash, "confirm_meta": cmeta, "toasts": []},
+                "screenshot_b64": shot2,
+                "message": f"采购已安全取消：{err_msg}",
+            }
+
         drv.js(
             "(() => {"
-            " if (typeof ShopPayDialog !== 'undefined') {"
+            " const uiType = (typeof Global !== 'undefined') ? Number(Global.uiType || 0) : 0;"
+            " if (uiType === 0 && typeof ShopPayDialog !== 'undefined') {"
             "   const spd = ShopPayDialog.getInstance();"
-            "   if (spd && (spd.visible || spd.callFunc != null)) spd.onClick({target: {name: 'btn_sure'}});"
+            "   if (spd && spd.callFunc != null) spd.onClick({target: {name: 'btn_sure'}});"
+            " } else if (uiType === 1 && typeof ShopMainInfo !== 'undefined') {"
+            "   const smi = ShopMainInfo.getInstance();"
+            "   if (smi && typeof smi.onClick === 'function') smi.onClick({target: {name: 'btn_sure'}});"
+            "   else if (smi && typeof smi.dealSubmitBuy === 'function') smi.dealSubmitBuy();"
             " }"
             "})()"
         )
+
         toasts: List[str] = []
         after_state = before_state
         after_cash = before_cash
-        for _ in range(5):
+        cur_shop_cnt = before_shop_cnt
+        asked_refresh = False
+        extra_poll_done = False
+        for _ in range(10):
             time.sleep(0.5)
             toasts.extend(drv.pop_toasts())
+            cur_shop_cnt = int(drv.js(
+                "(() => (typeof CacheBusiness !== 'undefined' && CacheBusiness.getInstance().shopItemStoreList) ? CacheBusiness.getInstance().shopItemStoreList.length : 0)()"
+            ) or 0)
             try:
                 after_state = read_live_global_state()
                 after_cash = float(after_state["company"]["cash"])
-                if after_cash < before_cash or toasts:
-                    break
             except Exception:
                 pass
+            if any(k in t for t in toasts for k in ("采购失败", "现金不足", "停止营业")):
+                break
+            buy_confirmed = any("采购成功" in t for t in toasts) or (cur_shop_cnt > before_shop_cnt)
+            if after_cash < before_cash:
+                break
+            if buy_confirmed:
+                if not asked_refresh:
+                    drv.js("try { if (typeof InvokeCore !== 'undefined') InvokeCore.getInstance().askCompanyInfo(); } catch(e) {}")
+                    asked_refresh = True
+                    time.sleep(0.4)
+                    try:
+                        after_state = read_live_global_state()
+                        after_cash = float(after_state["company"]["cash"])
+                    except Exception:
+                        pass
+                    if after_cash < before_cash:
+                        break
+                elif extra_poll_done:
+                    break
+                else:
+                    extra_poll_done = True
+
         shot2 = _capture_safe(drv)
         drv.close_popups()
 
-        if after_cash < before_cash:
-            steps.append(f"采购支付成功！现金 ¥{int(before_cash):,} → ¥{int(after_cash):,}（花费 ¥{int(before_cash - after_cash):,}）")
+        succeeded = (
+            after_cash < before_cash
+            or any("采购成功" in t for t in toasts)
+            or cur_shop_cnt > before_shop_cnt
+        )
+        if succeeded:
+            if after_cash < before_cash:
+                steps.append(f"采购支付成功！现金 ¥{int(before_cash):,} → ¥{int(after_cash):,}（花费 ¥{int(before_cash - after_cash):,}）")
+            else:
+                steps.append(f"采购下单成功！采购单数量 {before_shop_cnt} → {cur_shop_cnt}（待资金同步刷新）")
             return {
                 "ok": True,
                 "skill": "purchase_materials",
                 "steps": steps,
-                "data": {"dry_run": False, "cost_preview": cost_txt, "before_cash": before_cash, "after_cash": after_cash, "toasts": toasts},
+                "data": {
+                    "dry_run": False,
+                    "cost_preview": cost_txt,
+                    "before_cash": before_cash,
+                    "after_cash": after_cash,
+                    "before_shop_cnt": before_shop_cnt,
+                    "after_shop_cnt": cur_shop_cnt,
+                    "toasts": toasts,
+                },
                 "screenshot_b64": shot2,
                 "message": f"采购下单成功！支付 {cost_txt}（当前现金 ¥{int(after_cash):,}）",
             }
-        reason = "；".join(toasts) if toasts else "资金不足、当月供应商未营业或库存上限为0"
+        reason = "；".join(toasts) if toasts else "服务器未返回确认，请检查网络、资金余额或当月供应商营业状态"
         steps.append(f"未能完成采购扣款：{reason}")
         return {
             "ok": False,
             "skill": "purchase_materials",
             "steps": steps,
-            "data": {"dry_run": False, "cost_preview": cost_txt, "before_cash": before_cash, "after_cash": after_cash, "toasts": toasts},
+            "data": {"dry_run": False, "cost_preview": cost_txt, "before_cash": before_cash, "after_cash": after_cash, "before_shop_cnt": before_shop_cnt, "after_shop_cnt": cur_shop_cnt, "toasts": toasts},
             "screenshot_b64": shot2,
             "message": f"采购未成交：{reason}",
         }
@@ -901,6 +1029,174 @@ def skill_scan_market() -> Dict[str, Any]:
             "data": {"detected_candidates": cands, "count": len(cands), "open_markets": open_mkts},
             "screenshot_b64": shot,
             "message": f"市场扫描完成，识别到 {len(cands)} 笔候选订单（页面已保留）" if cands else "已为你打开订单页面（页面已保留在游戏画面中，可直接查看并接单）",
+        }
+
+
+def skill_take_order(
+    order_no: str = "",
+    db_id: int = 0,
+    client_name: str = "",
+    dry_run: bool = True,
+) -> Dict[str, Any]:
+    """Open OrderListPage (3832), inspect target takeable B2B order in OrderMainInfo, and optionally accept it."""
+    import json as _json
+    from core.global_reader import load_rules_db, read_live_global_state
+    from core.turn_planner import evaluate_live_orders
+
+    before_state = read_live_global_state()
+    before_cash = float(before_state["company"]["cash"])
+    before_active = len([o for o in (before_state.get("orders") or []) if int(o.get("state", 0) or 0) == 1])
+
+    want_db_id = int(db_id or 0)
+    want_order_no = str(order_no or "").strip()
+    want_client = str(client_name or "").strip()
+
+    if not want_db_id and not want_order_no and not want_client:
+        try:
+            ranked = evaluate_live_orders(before_state, load_rules_db())
+            pick = next(
+                (o for o in ranked if o.get("state") == 0 and o.get("feasible") and float(o.get("est_net_profit", 0) or 0) > 0),
+                None,
+            ) or next(
+                (o for o in ranked if o.get("state") == 0 and o.get("market_open")),
+                None,
+            )
+            if pick:
+                want_db_id = int(pick.get("db_id", 0) or 0)
+                want_order_no = str(pick.get("order_no", "") or "").strip()
+                want_client = str(pick.get("client_name", "") or "").strip()
+        except Exception:
+            pass
+
+    steps: List[str] = []
+    with LayaDriver() as drv:
+        drv.close_popups()
+        drv.install_toast_hook()
+        drv.open_action_panel(3832, wait=0.9)
+        _unfreeze_dialogs(drv)
+
+        target_raw = drv.js(
+            "(() => {"
+            f" const wantDb = {want_db_id};"
+            f" const wantNo = {_json.dumps(want_order_no)};"
+            f" const wantName = {_json.dumps(want_client)};"
+            " if (typeof BusinessUtil === 'undefined' || !BusinessUtil.getTheOrderList) return JSON.stringify({ok:false, msg:'no BusinessUtil'});"
+            " const list = BusinessUtil.getTheOrderList(-1, [0]) || [];"
+            " if (!list.length) return JSON.stringify({ok:false, count:0, msg:'empty'});"
+            " let tgt = null;"
+            " if (wantDb > 0) tgt = list.find(o => Number(o.dbId) === wantDb);"
+            " if (!tgt && wantNo) tgt = list.find(o => String(o.orderNo || '') === wantNo);"
+            " if (!tgt && wantName) tgt = list.find(o => String(o.orderName || o.name || '').indexOf(wantName) >= 0 || wantName.indexOf(String(o.orderName || o.name || '')) >= 0);"
+            " if (!tgt) tgt = list[0];"
+            " return JSON.stringify({ok:true, count:list.length, dbId:Number(tgt.dbId||0), orderNo:String(tgt.orderNo||''), orderName:String(tgt.orderName||tgt.name||''), state:Number(tgt.state||0), marketId:Number(tgt.marketId||0)});"
+            "})()"
+        )
+        try:
+            tgt = _json.loads(target_raw) if isinstance(target_raw, str) else {}
+        except Exception:
+            tgt = {}
+        if not tgt.get("ok") or not int(tgt.get("dbId", 0) or 0):
+            shot = _capture_safe(drv)
+            drv.close_popups()
+            return {
+                "ok": False,
+                "skill": "take_order",
+                "steps": ["已打开订单列表，但当前市场无待接订单"],
+                "data": {"dry_run": dry_run, "before_cash": before_cash},
+                "screenshot_b64": shot,
+                "message": "当前市场无待接订单（请先确认对应销售市场已开发完成）",
+            }
+
+        tgt_db = int(tgt["dbId"])
+        tgt_no = str(tgt.get("orderNo") or "")
+        tgt_name = str(tgt.get("orderName") or "")
+        steps.append(f"已打开「订单」页面，选中目标订单「{tgt_name}」({tgt_no}，DB={tgt_db})")
+
+        drv.js(f"if (typeof OrderMainInfo !== 'undefined') OrderMainInfo.getInstance().show({tgt_db});")
+        time.sleep(0.5)
+        _unfreeze_dialogs(drv)
+        shot = _capture_safe(drv)
+
+        if dry_run:
+            return {
+                "ok": True,
+                "skill": "take_order",
+                "steps": steps + ["已保留订单详情界面（未提交接单）"],
+                "data": {"dry_run": True, "db_id": tgt_db, "order_no": tgt_no, "client_name": tgt_name, "before_cash": before_cash},
+                "screenshot_b64": shot,
+                "message": f"已打开订单详情「{tgt_name}」({tgt_no})，未提交接单",
+            }
+
+        drv.js("if (typeof OrderMainInfo !== 'undefined') OrderMainInfo.getInstance().onclick({target: {name: 'btn_take'}});")
+        toasts: List[str] = []
+        new_state = 0
+        for _ in range(8):
+            time.sleep(0.5)
+            toasts.extend(drv.pop_toasts())
+            try:
+                st_val = drv.js(f"(() => {{ const d = (typeof BusinessUtil !== 'undefined' && BusinessUtil.getOrderDTO) ? BusinessUtil.getOrderDTO({tgt_db}) : null; return d ? Number(d.state || 0) : 0; }})()")
+                new_state = int(st_val or 0)
+            except Exception:
+                new_state = 0
+            if new_state >= 1 or any("订单接取成功" in t for t in toasts) or any("失败" in t for t in toasts):
+                break
+
+        accepted = new_state >= 1 or any("订单接取成功" in t for t in toasts)
+        after_state = before_state
+        after_cash = before_cash
+        after_active = before_active
+        if accepted:
+            drv.js("try { if (typeof InvokeCore !== 'undefined') InvokeCore.getInstance().askCompanyInfo(); } catch(e) {}")
+            time.sleep(0.45)
+            try:
+                after_state = read_live_global_state()
+                after_cash = float(after_state["company"]["cash"])
+                after_active = len([o for o in (after_state.get("orders") or []) if int(o.get("state", 0) or 0) == 1])
+            except Exception:
+                pass
+
+        shot2 = _capture_safe(drv)
+        drv.close_popups()
+
+        if accepted:
+            cash_delta = after_cash - before_cash
+            if cash_delta > 0:
+                steps.append(f"接单成功！「{tgt_name}」({tgt_no}) 状态 0 → {new_state or 1}，现金 ¥{int(before_cash):,} → ¥{int(after_cash):,}（首付 +¥{int(cash_delta):,}）")
+                msg = f"接单成功：「{tgt_name}」({tgt_no})，首付到账 +¥{int(cash_delta):,}（当前现金 ¥{int(after_cash):,}）"
+            else:
+                steps.append(f"接单成功！「{tgt_name}」({tgt_no}) 状态 0 → {new_state or 1}，在手订单 {before_active} → {after_active}")
+                msg = f"接单成功：「{tgt_name}」({tgt_no})（当前在手订单 {after_active} 笔）"
+            return {
+                "ok": True,
+                "skill": "take_order",
+                "steps": steps,
+                "data": {
+                    "dry_run": False,
+                    "db_id": tgt_db,
+                    "order_no": tgt_no,
+                    "client_name": tgt_name,
+                    "state_before": 0,
+                    "state_after": new_state or 1,
+                    "before_cash": before_cash,
+                    "after_cash": after_cash,
+                    "cash_delta": cash_delta,
+                    "active_orders_before": before_active,
+                    "active_orders_after": after_active,
+                    "toasts": toasts,
+                },
+                "screenshot_b64": shot2,
+                "message": msg,
+            }
+
+        reason = "；".join(toasts) if toasts else "服务器未返回接单确认（请检查市场预算或订单是否已被其他企业接走）"
+        steps.append(f"接单未成功：{reason}")
+        return {
+            "ok": False,
+            "skill": "take_order",
+            "steps": steps,
+            "data": {"dry_run": False, "db_id": tgt_db, "order_no": tgt_no, "client_name": tgt_name, "before_cash": before_cash, "toasts": toasts},
+            "screenshot_b64": shot2,
+            "message": f"接单失败：{reason}",
         }
 
 
@@ -1564,6 +1860,31 @@ def run_action_skill(
         _record_action_log(skill_name, p, dry_run, res)
         return res
 
+    if not dry_run:
+        ws_disconnected = False
+        try:
+            with LayaDriver() as drv:
+                ws_disconnected = bool(drv.js(
+                    "(() => (typeof FzClient !== 'undefined' && FzClient.getInstance && FzClient.getInstance().connected === false))()"
+                ))
+        except Exception:
+            ws_disconnected = False
+        if ws_disconnected:
+            res = {
+                "ok": False,
+                "skill": skill_name,
+                "live_connected": False,
+                "steps": [
+                    "预检发现游戏客户端与服务器连接已断开（FzClient.connected=false）",
+                    "请先在游戏窗口中刷新页面或重新登录后，再重试自动执行。",
+                ],
+                "data": {"dry_run": False, "live_connected": False, "ws_disconnected": True, "params": p},
+                "screenshot_b64": "",
+                "message": "游戏与服务器连接已断开，请先在游戏窗口中刷新或重新登录后再执行",
+            }
+            _record_action_log(skill_name, p, dry_run, res)
+            return res
+
     try:
         if skill_name == "skill_warehouse_auto":
             res = {**skill_warehouse_auto(dry_run=dry_run, leave_open=dry_run), "live_connected": True}
@@ -1622,6 +1943,16 @@ def run_action_skill(
             }
         elif skill_name == "skill_scan_market":
             res = {**skill_scan_market(), "live_connected": True}
+        elif skill_name == "skill_take_order":
+            res = {
+                **skill_take_order(
+                    order_no=str(p.get("order_no", "") or ""),
+                    db_id=int(p.get("db_id", 0) or 0),
+                    client_name=str(p.get("client_name", "") or ""),
+                    dry_run=dry_run,
+                ),
+                "live_connected": True,
+            }
         elif skill_name == "skill_r1_opening":
             res = {**skill_r1_opening(strategy_id=str(p.get("strategy_id", "shell_steady")), dry_run=dry_run), "live_connected": True}
         elif skill_name == "skill_advance_round":

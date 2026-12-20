@@ -18,3 +18,6 @@ __pycache__/
 venv/
 .vscode/
 .idea/
+
+# Local documents
+AI经营全自动助手_使用说明书.docx

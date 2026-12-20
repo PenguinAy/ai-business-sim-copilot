@@ -274,6 +274,7 @@ def evaluate_live_orders(state: Dict[str, Any], total_rounds: int = 12) -> List[
             score = est_net_profit - 50000.0
 
         evaluated.append({
+            "db_id": int(row.get("db_id", 0) or 0),
             "order_no": row.get("order_no") or str(row.get("db_id", "")),
             "client_name": row.get("client_name", ""),
             "market_id": mid,
@@ -659,9 +660,9 @@ def build_status_monitor(
                 "warn", "orders",
                 f"0 收入预警：第 {period} 个月仍无在手或已交付订单",
                 f"当前已开通市场有 {b2b_takeable} 笔普通待接订单{tender_note}，一直不接单就没有首付和货款回笼，容易被固定成本烧穿。",
-                fix_skill="skill_scan_market" if b2b_takeable > 0 else None,
+                fix_skill="skill_take_order" if b2b_takeable > 0 else None,
                 fix_params={} if b2b_takeable > 0 else None,
-                fix_label="打开订单页挑单" if b2b_takeable > 0 else None,
+                fix_label="一键智能接单" if b2b_takeable > 0 else None,
             )
 
     sev_rank = {"critical": 0, "warn": 1, "ok": 2}
@@ -1465,8 +1466,8 @@ def build_turn_plan(
             reason=f"当前无在手订单！本单预估净利 +¥{int(best_o['est_net_profit']):,}（货款 ¥{int(best_o['order_price']):,}，剩 {best_o['rounds_left']} 期截止），接单立拿首付造血。",
             cost=0.0,
             prereq_ok=True,
-            rpa_skill="skill_scan_market",
-            rpa_params={},
+            rpa_skill="skill_take_order",
+            rpa_params={"order_no": best_o["order_no"], "db_id": best_o.get("db_id", 0), "client_name": best_o["client_name"]},
             guide_path="市场经理 → 订单/商业贸易 → 核对利润与交期后接单拿首付",
             details=[f"现货备货率 {best_o['stock_cover_pct']}% | 运费估算 ¥{int(best_o['est_freight']):,}"],
             action_tier="must",
@@ -1909,8 +1910,8 @@ def build_turn_plan(
             reason=f"预估毛净利 +¥{int(best_o['est_net_profit']):,}（货款 ¥{int(best_o['order_price']):,}，剩 {best_o['rounds_left']} 期截止）。",
             cost=0.0,
             prereq_ok=True,
-            rpa_skill="skill_scan_market",
-            rpa_params={},
+            rpa_skill="skill_take_order",
+            rpa_params={"order_no": best_o["order_no"], "db_id": best_o.get("db_id", 0), "client_name": best_o["client_name"]},
             guide_path="市场经理 → 订单/商业贸易 → 核对利润与交期后接单",
             details=[f"现货备货率 {best_o['stock_cover_pct']}% | 运费估算 ¥{int(best_o['est_freight']):,}"],
             action_tier="optional",
