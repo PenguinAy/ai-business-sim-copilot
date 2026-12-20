@@ -1337,9 +1337,12 @@ def build_turn_plan(
             reason=f"现货成品已备齐，确认出库交货即可回笼货款；当前剩余 {rem} 期，交付物流建议【{rec_lid}】。",
             cost=0.0,
             prereq_ok=True,
-            rpa_skill="skill_warehouse_auto",
-            rpa_params={},
-            guide_path="仓库管理员 → 前往出库 → 点击订单对应「交货」（成品现货已备齐）",
+            rpa_skill="skill_deliver_order",
+            rpa_params=(
+                {"order_no": ready_orders[0]["order_no"], "db_id": ready_orders[0].get("db_id", 0)}
+                if ready_orders else {}
+            ),
+            guide_path="订单详情 → 申请出库（选物流）→ 仓库管理员 → 前往出库「交货」",
             details=[f"{o['order_no']} {o['client_name']} ¥{int(o['order_price']):,}" for o in ready_orders[:3]],
             action_tier="urgent" if has_urgent_deliv else "must",
             risk_warning="订单即将到期，逾期未交将扣违约金并损失荣誉值。" if has_urgent_deliv else "",

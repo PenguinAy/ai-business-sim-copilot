@@ -307,6 +307,17 @@ def skill_warehouse_auto(dry_run: bool = False, leave_open: bool = False) -> Dic
         toasts: List[str] = []
         failed_reasons: List[str] = []
 
+        def _pending_total(panel_code: int) -> int:
+            try:
+                from core.global_reader import read_live_global_state
+                gs = read_live_global_state()
+                inv = (gs.get("inventory") or {}).values()
+                if panel_code == 3821:
+                    return sum(int(g.get("not_input", 0) or 0) for g in inv)
+                return sum(int(g.get("al_material", 0) or 0) + int(g.get("delivery", 0) or 0) for g in inv)
+            except Exception:
+                return -1
+
         def _process_store_list(panel_code: int, action_label: str, btn_name: str, fallback_texts: List[str]) -> int:
             drv.open_action_panel(panel_code, wait=0.9)
             _unfreeze_dialogs(drv)
@@ -322,6 +333,7 @@ def skill_warehouse_auto(dry_run: bool = False, leave_open: bool = False) -> Dic
                 ) or 0)
                 if before_len <= 0 or idx >= before_len:
                     break
+                before_pending = _pending_total(panel_code)
                 clicked = drv.click_laya_node_by_name(btn_name, exact=True, nth=idx, wait=0.85)
                 if not clicked:
                     for ft in fallback_texts:
@@ -331,15 +343,29 @@ def skill_warehouse_auto(dry_run: bool = False, leave_open: bool = False) -> Dic
                 if not clicked:
                     break
                 drv.click_laya_text("确定", exact=True, wait=0.6)
-                time.sleep(0.3)
-                t_now = drv.pop_toasts()
+                t_now: List[str] = []
+                after_len = before_len
+                dlg_closed = False
+                for _poll in range(6):
+                    time.sleep(0.4)
+                    t_now.extend(drv.pop_toasts())
+                    meta = drv.js(
+                        f"(() => {{ if (typeof {dlg_cls} === 'undefined') return {{vis:false, len:0}}; const d = {dlg_cls}.getInstance();"
+                        " return {vis: !!(d && d.visible), len: (d && d._ui && d._ui.list && d._ui.list.array) ? d._ui.list.array.length : 0}; })()"
+                    )
+                    if isinstance(meta, dict):
+                        dlg_closed = not meta.get("vis", True)
+                        after_len = int(meta.get("len", before_len) or 0)
+                    if after_len < before_len or dlg_closed:
+                        break
                 toasts.extend(t_now)
-                after_len = int(drv.js(
-                    f"(() => {{ if (typeof {dlg_cls} === 'undefined') return 0; const d = {dlg_cls}.getInstance();"
-                    " return (d && d.visible && d._ui && d._ui.list && d._ui.list.array) ? d._ui.list.array.length : 0; })()"
-                ) or 0)
-                if after_len < before_len:
+                after_pending = _pending_total(panel_code) if (after_len >= before_len and before_pending >= 0) else -1
+                pending_dropped = (before_pending > 0 and 0 <= after_pending < before_pending)
+                if after_len < before_len or pending_dropped:
                     done += 1
+                    if dlg_closed or (pending_dropped and after_len >= before_len):
+                        if pending_dropped and after_pending == 0:
+                            break
                 else:
                     if t_now:
                         failed_reasons.append(f"{action_label}第{idx + 1}条未处理：{'; '.join(t_now)}")
@@ -1053,12 +1079,12 @@ def skill_take_order(
 
     if not want_db_id and not want_order_no and not want_client:
         try:
-            ranked = evaluate_live_orders(before_state, load_rules_db())
+            ranked = evaluate_live_orders(before_state)
             pick = next(
-                (o for o in ranked if o.get("state") == 0 and o.get("feasible") and float(o.get("est_net_profit", 0) or 0) > 0),
+                (o for o in ranked if o.get("state") == 0 and not o.get("is_tender") and o.get("feasible") and float(o.get("est_net_profit", 0) or 0) > 0),
                 None,
             ) or next(
-                (o for o in ranked if o.get("state") == 0 and o.get("market_open")),
+                (o for o in ranked if o.get("state") == 0 and not o.get("is_tender") and o.get("market_open")),
                 None,
             )
             if pick:
@@ -1198,6 +1224,208 @@ def skill_take_order(
             "screenshot_b64": shot2,
             "message": f"接单失败：{reason}",
         }
+
+
+def skill_deliver_order(
+    order_no: str = "",
+    db_id: int = 0,
+    sendtype: int = 0,
+    dry_run: bool = True,
+) -> Dict[str, Any]:
+    """Request outbound shipping on ready B2B order(s) via OrderMainInfo/askOutStore, then complete warehouse delivery."""
+    import json as _json
+    from core.global_reader import read_live_global_state
+    from core.turn_planner import evaluate_live_orders
+
+    before_state = read_live_global_state()
+    before_cash = float(before_state["company"]["cash"])
+    period = int(before_state["company"].get("period", 1) or 1)
+    rem = max(0, 12 - period)
+    eff_sendtype = int(sendtype) if int(sendtype or 0) in (1, 2, 3) else (1 if rem >= 3 else (2 if rem >= 2 else 3))
+    sendtype_name = {1: "铁路快运", 2: "公路快运", 3: "空运"}.get(eff_sendtype, "铁路快运")
+
+    want_db_id = int(db_id or 0)
+    want_order_no = str(order_no or "").strip()
+
+    ranked = evaluate_live_orders(before_state)
+    ready_orders = [o for o in ranked if o.get("ready_to_deliver") and not o.get("is_tender")]
+    inv_map = {str(k): int(v.get("store", 0) or 0) for k, v in (before_state.get("inventory") or {}).items()}
+    steps: List[str] = []
+
+    if dry_run:
+        target_db = want_db_id or (int(ready_orders[0].get("db_id", 0) or 0) if ready_orders else 0)
+        with LayaDriver() as drv:
+            drv.close_popups()
+            drv.open_action_panel(3832, wait=0.9)
+            _unfreeze_dialogs(drv)
+            if target_db > 0:
+                drv.js(f"if (typeof OrderMainInfo !== 'undefined') OrderMainInfo.getInstance().show({target_db});")
+                time.sleep(0.5)
+                _unfreeze_dialogs(drv)
+                steps.append(f"已打开可交货订单详情（DB={target_db}，推荐物流：{sendtype_name}）")
+            else:
+                steps.append("当前暂无可立即交货的现货订单，已打开订单页供核对")
+            shot = _capture_safe(drv)
+        return {
+            "ok": True,
+            "skill": "deliver_order",
+            "steps": steps,
+            "data": {"dry_run": True, "ready_count": len(ready_orders), "sendtype": eff_sendtype, "before_cash": before_cash},
+            "screenshot_b64": shot,
+            "message": f"交单预览：当前 {len(ready_orders)} 笔现货订单可交货（推荐物流：{sendtype_name}，未提交）",
+        }
+
+    # Resolve target active orders (state == 1) in live client
+    target_dbs: List[Dict[str, Any]] = []
+    if want_db_id > 0 or want_order_no:
+        target_dbs.append({"db_id": want_db_id, "order_no": want_order_no})
+    elif ready_orders:
+        for o in ready_orders:
+            target_dbs.append({"db_id": int(o.get("db_id", 0) or 0), "order_no": str(o.get("order_no") or "")})
+
+    toasts: List[str] = []
+    applied_orders: List[Dict[str, Any]] = []
+    failed_orders: List[Dict[str, Any]] = []
+    shot = ""
+
+    with LayaDriver() as drv:
+        drv.close_popups()
+        drv.install_toast_hook()
+        active_raw = drv.js(
+            "(() => {"
+            " if (typeof BusinessUtil === 'undefined' || !BusinessUtil.getTheOrderList) return '[]';"
+            " const list = BusinessUtil.getTheOrderList(-1, [1]) || [];"
+            " return JSON.stringify(list.map(o => ({dbId:Number(o.dbId||0), orderNo:String(o.orderNo||''), orderName:String(o.orderName||o.name||''), state:Number(o.state||0), outbound:Number(o.outbound||0), items:o.items||[]})));"
+            "})()"
+        )
+        try:
+            active_list = _json.loads(active_raw) if isinstance(active_raw, str) else []
+        except Exception:
+            active_list = []
+
+        matched: List[Dict[str, Any]] = []
+        if target_dbs:
+            for t in target_dbs:
+                m = next(
+                    (x for x in active_list if (t["db_id"] > 0 and x["dbId"] == t["db_id"]) or (t["order_no"] and x["orderNo"] == t["order_no"])),
+                    None,
+                )
+                if m and m not in matched:
+                    matched.append(m)
+        else:
+            # Fallback: check stock cover directly from live active order items
+            for x in active_list:
+                ok_cov = bool(x.get("items"))
+                for it in (x.get("items") or []):
+                    parts = str(it).split(",")
+                    if len(parts) >= 2:
+                        gid = parts[0].strip()
+                        qty = int(float(parts[1] or 0))
+                        if inv_map.get(gid, 0) < qty:
+                            ok_cov = False
+                            break
+                if ok_cov:
+                    matched.append(x)
+
+        if not matched:
+            steps.append("当前没有找到可申请出库的在手现货订单")
+        for ord_obj in matched:
+            odb = int(ord_obj["dbId"])
+            ono = str(ord_obj.get("orderNo") or "")
+            onm = str(ord_obj.get("orderName") or "")
+            if int(ord_obj.get("outbound", 0) or 0) > 0:
+                steps.append(f"订单「{onm}」({ono}) 已发起出库申请，直接前往仓库完成交货")
+                applied_orders.append({"db_id": odb, "order_no": ono, "client_name": onm, "already_outbound": True})
+                continue
+
+            drv.js(f"if (typeof OrderMainInfo !== 'undefined') OrderMainInfo.getInstance().show({odb});")
+            time.sleep(0.45)
+            _unfreeze_dialogs(drv)
+            drv.js(
+                "(() => {"
+                f" const dbId = {odb}; const sendType = {eff_sendtype};"
+                " if (typeof CacheFMarket === 'undefined' || typeof InvokeMarket === 'undefined') return false;"
+                " const comOrder = CacheFMarket.getInstance().getOrderDTOByDbId(dbId);"
+                " if (!comOrder) return false;"
+                " comOrder.sendtype = sendType;"
+                " InvokeMarket.getInstance().askOutStore(comOrder);"
+                " return true;"
+                "})()"
+            )
+            ok_out = False
+            local_toasts: List[str] = []
+            for _ in range(6):
+                time.sleep(0.5)
+                t_now = drv.pop_toasts()
+                local_toasts.extend(t_now)
+                toasts.extend(t_now)
+                ob_val = int(drv.js(
+                    f"(() => {{ const d = (typeof CacheFMarket !== 'undefined') ? CacheFMarket.getInstance().getOrderDTOByDbId({odb}) : null; return d ? Number(d.outbound || 0) : 0; }})()"
+                ) or 0)
+                if ob_val > 0 or any("申请出库成功" in t for t in local_toasts):
+                    ok_out = True
+                    break
+                if any("申请出库失败" in t for t in local_toasts):
+                    break
+
+            if ok_out:
+                steps.append(f"已为订单「{onm}」({ono}) 申请出库（物流：{sendtype_name}）")
+                applied_orders.append({"db_id": odb, "order_no": ono, "client_name": onm, "outbound_ok": True})
+            else:
+                reason = "；".join(local_toasts) if local_toasts else "未收到出库申请确认"
+                steps.append(f"订单「{onm}」({ono}) 申请出库失败：{reason}")
+                failed_orders.append({"db_id": odb, "order_no": ono, "client_name": onm, "reason": reason})
+
+        drv.js("try { if (typeof InvokeBusiness !== 'undefined') InvokeBusiness.getInstance().askProductionWareHouseInOut(); } catch(e) {}")
+        time.sleep(0.6)
+        shot = _capture_safe(drv)
+        drv.close_popups()
+
+    # Step 2: Complete warehouse outbound delivery (StoreOutDialog -> 交货 -> 确定)
+    wh_res = skill_warehouse_auto(dry_run=False)
+    wh_out = int((wh_res.get("data") or {}).get("outbound_done", 0) or 0)
+    steps.extend(wh_res.get("steps") or [])
+
+    with LayaDriver() as drv:
+        drv.js("try { if (typeof InvokeCore !== 'undefined') InvokeCore.getInstance().askCompanyInfo(); } catch(e) {}")
+        time.sleep(0.5)
+        if not wh_res.get("screenshot_b64"):
+            shot = _capture_safe(drv)
+        else:
+            shot = wh_res.get("screenshot_b64") or shot
+
+    after_state = read_live_global_state()
+    after_cash = float(after_state["company"]["cash"])
+    cash_delta = after_cash - before_cash
+    ok_flag = bool(applied_orders or wh_out > 0) and (not failed_orders or wh_out > 0)
+    if ok_flag:
+        if cash_delta > 0:
+            msg = f"交单完成！申请出库 {len(applied_orders)} 笔、仓库交货 {wh_out} 笔，回款 +¥{int(cash_delta):,}（当前现金 ¥{int(after_cash):,}）"
+        else:
+            msg = f"交单完成！申请出库 {len(applied_orders)} 笔、仓库交货 {wh_out} 笔（物流：{sendtype_name}，尾款按到货周期入账）"
+    else:
+        reason = "；".join(x.get("reason", "") for x in failed_orders) or wh_res.get("message") or "无匹配现货可交货订单"
+        msg = f"未能完成交单：{reason}"
+
+    return {
+        "ok": ok_flag,
+        "skill": "deliver_order",
+        "steps": steps,
+        "data": {
+            "dry_run": False,
+            "sendtype": eff_sendtype,
+            "sendtype_name": sendtype_name,
+            "applied_orders": applied_orders,
+            "failed_orders": failed_orders,
+            "warehouse_outbound_done": wh_out,
+            "before_cash": before_cash,
+            "after_cash": after_cash,
+            "cash_delta": cash_delta,
+            "toasts": toasts,
+        },
+        "screenshot_b64": shot,
+        "message": msg,
+    }
 
 
 def skill_advance_round(dry_run: bool = True) -> Dict[str, Any]:
@@ -1949,6 +2177,16 @@ def run_action_skill(
                     order_no=str(p.get("order_no", "") or ""),
                     db_id=int(p.get("db_id", 0) or 0),
                     client_name=str(p.get("client_name", "") or ""),
+                    dry_run=dry_run,
+                ),
+                "live_connected": True,
+            }
+        elif skill_name == "skill_deliver_order":
+            res = {
+                **skill_deliver_order(
+                    order_no=str(p.get("order_no", "") or ""),
+                    db_id=int(p.get("db_id", 0) or 0),
+                    sendtype=int(p.get("sendtype", 0) or 0),
                     dry_run=dry_run,
                 ),
                 "live_connected": True,

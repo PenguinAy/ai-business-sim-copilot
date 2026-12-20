@@ -20,6 +20,7 @@ ALLOWED_RPA_SKILLS = {
     "skill_warehouse_auto",
     "skill_scan_market",
     "skill_take_order",
+    "skill_deliver_order",
 }
 
 

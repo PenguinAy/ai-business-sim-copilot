@@ -141,7 +141,7 @@ def test_core_architecture():
     s_ready = copy.deepcopy(s_inprod)
     s_ready["inventory"]["201"].update({"store": 1000, "in_product": 0})
     tp_ready = build_turn_plan(s_ready, strategy_id="shell_steady", total_rounds=12)
-    assert any(a["category"] == "deliver_orders" and a["rpa_skill"] == "skill_warehouse_auto" for a in tp_ready["actions"])
+    assert any(a["category"] == "deliver_orders" and a["rpa_skill"] == "skill_deliver_order" for a in tp_ready["actions"])
 
     # 8. Seasonal supplier pricing, global coordination & zero-residual RPA dry-run / logging
     s_mar = copy.deepcopy(s2)
